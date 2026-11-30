@@ -314,7 +314,7 @@
                     Menampilkan <strong>{{ $masters->firstItem() }}</strong> - <strong>{{ $masters->lastItem() }}</strong> dari <strong>{{ $masters->total() }}</strong> master
                 </div>
                 <div>
-                    {{ $masters->links('pagination::bootstrap-5') }}
+                    {{ $masters->links('components.standard-pagination') }}
                 </div>
             </div>
         @endif

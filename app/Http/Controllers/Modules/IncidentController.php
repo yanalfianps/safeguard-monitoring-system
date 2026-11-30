@@ -128,7 +128,7 @@ class IncidentController extends Controller
         $chartIncidents = (clone $baseQuery)->orderBy('tanggal_waktu', 'desc')->get();
 
         // B. Data Tabel Insiden dengan Pagination 10 baris per halaman
-        $incidents = (clone $baseQuery)->orderBy('tanggal_waktu', 'desc')->paginate(10)->withQueryString();
+        $incidents = (clone $baseQuery)->orderBy('tanggal_waktu', 'desc')->paginateStandard(10);
 
         // 1. Chart Area (Panas Bumi vs Non-Panas Bumi)
         $panasBumiCount = $chartIncidents->filter(function ($i) {
@@ -1031,6 +1031,15 @@ class IncidentController extends Controller
      */
     public function export(Request $request): \Symfony\Component\HttpFoundation\Response
     {
+        $request->validate([
+            'start_date' => ['nullable', 'date', 'required_with:end_date'],
+            'end_date' => ['nullable', 'date', 'required_with:start_date', 'after_or_equal:start_date'],
+        ], [
+            'start_date.required_with' => 'Tanggal mulai wajib diisi jika tanggal selesai dipilih.',
+            'end_date.required_with' => 'Tanggal selesai wajib diisi jika tanggal mulai dipilih.',
+            'end_date.after_or_equal' => 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.',
+        ]);
+
         $query = Incident::query();
 
         // Filter Pencarian
@@ -1054,13 +1063,10 @@ class IncidentController extends Controller
             });
         }
 
-        // Filter Klasifikasi Area
+        // Filter Klasifikasi Area (exact match konsisten dengan index)
         if ($request->filled('klasifikasi_area') && $request->input('klasifikasi_area') !== 'Semua') {
             $area = $request->input('klasifikasi_area');
-            $query->where(function ($q) use ($area) {
-                $q->where('klasifikasi_area', 'like', "%{$area}%")
-                  ->orWhere('incident_type', 'like', "%{$area}%");
-            });
+            $query->where('klasifikasi_area', $area);
         }
 
         // Filter Kategori Umum (Abaikan Hazard Report)
@@ -1068,8 +1074,7 @@ class IncidentController extends Controller
             $tagUmum = $request->input('kategori_umum');
             $query->where(function ($q) use ($tagUmum) {
                 $q->whereJsonContains('kategori_umum', $tagUmum)
-                  ->orWhere('kategori_umum', 'like', "%\"{$tagUmum}\"%")
-                  ->orWhere('kategori_umum', 'like', "%{$tagUmum}%");
+                  ->orWhere('kategori_umum', 'like', "%\"{$tagUmum}\"%");
             });
         }
 
@@ -1078,8 +1083,7 @@ class IncidentController extends Controller
             $tagEbtke = $request->input('kategori_ebtke');
             $query->where(function ($q) use ($tagEbtke) {
                 $q->whereJsonContains('kategori_ebtke', $tagEbtke)
-                  ->orWhere('kategori_ebtke', 'like', "%\"{$tagEbtke}\"%")
-                  ->orWhere('kategori_ebtke', 'like', "%{$tagEbtke}%");
+                  ->orWhere('kategori_ebtke', 'like', "%\"{$tagEbtke}\"%");
             });
         }
 
@@ -1186,32 +1190,52 @@ class IncidentController extends Controller
             return response()->stream($callback, 200, $headers);
         }
 
-        $filterPeriod = ($request->filled('start_date') ? $request->input('start_date') : 'Awal') . ' s/d ' . ($request->filled('end_date') ? $request->input('end_date') : 'Sekarang');
-        $scopeParts = array_filter([
-            $request->input('klasifikasi_area'),
-            $request->input('kategori_umum'),
-            $request->input('kategori_ebtke'),
-        ]);
-        $filterScope = !empty($scopeParts) ? implode(' | ', $scopeParts) : 'Semua Area & Kategori';
+        $periodLabel = 'Semua Periode';
+        if ($request->filled('start_date') && $request->filled('end_date')) {
+            $periodLabel = Carbon::parse($request->input('start_date'))->format('d/m/Y')
+                . ' s/d '
+                . Carbon::parse($request->input('end_date'))->format('d/m/Y');
+        }
+
+        $totalRecords = $records->count();
+        $panasBumiCount = $records->where('klasifikasi_area', 'Kecelakaan Panas Bumi')->count();
+        $nonPanasBumiCount = $records->where('klasifikasi_area', 'Kecelakaan Non-Panas Bumi')->count();
+        $finalCount = $records->filter(fn ($r) => in_array($r->status_laporan ?? $r->status, ['Final', 'Selesai'], true))->count();
+        $preliminaryCount = $totalRecords - $finalCount;
+        $totalLwd = $records->sum(fn ($r) => (int) ($r->jumlah_hari_hilang ?? $r->lost_workdays ?? 0));
+
+        $filterParts = [
+            'Tag Umum: ' . ($request->filled('kategori_umum') ? $request->input('kategori_umum') : 'Semua Tag Umum'),
+            'Tag EBTKE: ' . ($request->filled('kategori_ebtke') ? $request->input('kategori_ebtke') : 'Semua Tag EBTKE'),
+            'Area: ' . ($request->filled('klasifikasi_area') ? $request->input('klasifikasi_area') : 'Semua Area'),
+            'Status: ' . ($request->filled('status_laporan') ? $request->input('status_laporan') : 'Semua Status'),
+        ];
+        if ($request->filled('search')) {
+            $filterParts[] = 'Pencarian: "' . $request->input('search') . '"';
+        }
 
         $pdf = Pdf::loadView('exports.incident-pdf', [
             'reportTitle' => 'LAPORAN REKAPITULASI INSIDEN & KEJADIAN HSSE',
             'moduleName' => 'Incident',
-            'filterPeriod' => $filterPeriod,
-            'filterScope' => $filterScope,
-            'totalRecords' => $records->count(),
-            'filterInfo' => [
-                'Klasifikasi Area' => $request->input('klasifikasi_area') ?: 'Semua',
-                'Kategori Umum' => $request->input('kategori_umum') ?: 'Semua',
-                'Kategori EBTKE' => $request->input('kategori_ebtke') ?: 'Semua',
-                'Periode' => $filterPeriod,
-                'Pencarian' => $request->input('search') ?: '-',
-            ],
+            'periodLabel' => $periodLabel,
+            'filterSummary' => implode(' | ', $filterParts),
+            'totalRecords' => $totalRecords,
+            'panasBumiCount' => $panasBumiCount,
+            'nonPanasBumiCount' => $nonPanasBumiCount,
+            'finalCount' => $finalCount,
+            'preliminaryCount' => $preliminaryCount,
+            'totalLwd' => $totalLwd,
             'records' => $records,
             'userName' => Auth::user()?->name ?? 'Administrator',
             'generatedAt' => now()->translatedFormat('d F Y, H:i:s'),
         ])->setPaper('a4', 'landscape');
 
-        return $pdf->download('Laporan-Incident-HSSE-' . now()->format('Ymd-His') . '.pdf');
+        $filename = 'Laporan-Incident-HSSE-' . now()->format('Ymd-His') . '.pdf';
+
+        if ($request->boolean('preview')) {
+            return $pdf->stream($filename);
+        }
+
+        return $pdf->download($filename);
     }
 }

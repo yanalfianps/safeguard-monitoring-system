@@ -372,8 +372,8 @@ class CompanyManagementAndManHoursCalculationTest extends TestCase
         $this->assertEquals(50, $resScenarioC->json('stats.manpower_max'), 'Skenario C: Kartu Manpower (Terbanyak) statis tidak terpengaruh filter (tetap 50)');
         $this->assertEquals('05 September 2026', $resScenarioC->json('stats.manpower_max_date'));
         $this->assertEquals(744, $resScenarioC->json('stats.manhours_cumulative'), 'Skenario C: Kartu Man Hours (Kumulatif) statis tidak terpengaruh filter (tetap 744)');
-        // Grafik dan Rekap Tenaga Kerja mengikuti rentang 01–17 November 2026
-        $this->assertEquals(35, $resScenarioC->json('todayTotalWorkers'), 'Skenario C: Rekap Tenaga Kerja mengikuti rentang 01–17 Nov (35 org)');
+        // Grafik Tren dan Man Hours mengikuti rentang 01–17 Nov 2026; Rekap Tenaga Kerja memakai MAX historis per perusahaan (50 + 5 + 8 = 63 org)
+        $this->assertEquals(63, $resScenarioC->json('todayTotalWorkers'), 'Skenario C: Rekap Tenaga Kerja menggunakan MAX historis per perusahaan (50 + 5 + 8 = 63 org)');
         $this->assertEquals(280, $resScenarioC->json('todayTotalManhours'), 'Skenario C: Rekap Man Hours mengikuti rentang 01–17 Nov (280 jam)');
         $this->assertEquals([15, 20], $resScenarioC->json('trendChart.workers'), 'Skenario C: Grafik hanya menampilkan titik dalam rentang 01–17 Nov');
         $this->assertEquals([120.0, 160.0], $resScenarioC->json('trendChart.manhours'));
@@ -387,9 +387,84 @@ class CompanyManagementAndManHoursCalculationTest extends TestCase
         $this->assertEquals(64, $resScenarioD->json('stats.manhours_today'));
         $this->assertEquals(50, $resScenarioD->json('stats.manpower_max'));
         $this->assertEquals(744, $resScenarioD->json('stats.manhours_cumulative'));
-        // Grafik dan Rekap diperbarui ke 10 Nov 2026
-        $this->assertEquals(15, $resScenarioD->json('todayTotalWorkers'));
+        // Grafik dan Rekap Man Hours diperbarui ke 10 Nov 2026; Rekap Tenaga Kerja tetap MAX historis (63 org)
+        $this->assertEquals(63, $resScenarioD->json('todayTotalWorkers'));
         $this->assertEquals(120, $resScenarioD->json('todayTotalManhours'));
         $this->assertEquals([15], $resScenarioD->json('trendChart.workers'));
+    }
+
+    public function test_rekap_tenaga_kerja_uses_historical_max_per_company_not_sum(): void
+    {
+        ManHour::query()->delete();
+        Workforce::query()->delete();
+
+        // Pastikan perusahaan pada contoh tersedia di master perusahaan
+        DailyWorkCompany::ensureRequired();
+
+        // Hari 1: JOTRE = 100, BISMO = 67, PJSE JOTRE (PJSE) = 32
+        $this->actingAs($this->admin)->postJson('/man-hours/batch', [
+            'record_date' => '2026-10-01',
+            'units' => [
+                ['unit' => 'JOTRE (Only)', 'category' => 'JOTRE (Only)', 'worker_count' => 100, 'hours_per_worker' => 8, 'subtotal_man_hours' => 800],
+                ['unit' => 'BISMO', 'category' => 'BISMO', 'worker_count' => 67, 'hours_per_worker' => 8, 'subtotal_man_hours' => 536],
+                ['unit' => 'PJSE', 'category' => 'PJSE', 'worker_count' => 32, 'hours_per_worker' => 8, 'subtotal_man_hours' => 256],
+            ],
+        ])->assertOk();
+
+        // Hari 2: JOTRE = 80, BISMO = 75 (max baru), PJSE = 40 (max baru)
+        $this->actingAs($this->admin)->postJson('/man-hours/batch', [
+            'record_date' => '2026-10-15',
+            'units' => [
+                ['unit' => 'JOTRE (Only)', 'category' => 'JOTRE (Only)', 'worker_count' => 80, 'hours_per_worker' => 8, 'subtotal_man_hours' => 640],
+                ['unit' => 'BISMO', 'category' => 'BISMO', 'worker_count' => 75, 'hours_per_worker' => 8, 'subtotal_man_hours' => 600],
+                ['unit' => 'PJSE', 'category' => 'PJSE', 'worker_count' => 40, 'hours_per_worker' => 8, 'subtotal_man_hours' => 320],
+            ],
+        ])->assertOk();
+
+        // Hari 3 (bulan berikutnya): JOTRE = 90, BISMO = 60, PJSE = 35
+        $this->actingAs($this->admin)->postJson('/man-hours/batch', [
+            'record_date' => '2026-11-05',
+            'units' => [
+                ['unit' => 'JOTRE (Only)', 'category' => 'JOTRE (Only)', 'worker_count' => 90, 'hours_per_worker' => 8, 'subtotal_man_hours' => 720],
+                ['unit' => 'BISMO', 'category' => 'BISMO', 'worker_count' => 60, 'hours_per_worker' => 8, 'subtotal_man_hours' => 480],
+                ['unit' => 'PJSE', 'category' => 'PJSE', 'worker_count' => 35, 'hours_per_worker' => 8, 'subtotal_man_hours' => 280],
+            ],
+        ])->assertOk();
+
+        // Filter hanya bulan November 2026 -> Rekap Tenaga Kerja tetap menggunakan MAX seluruh riwayat (JOTRE=100, BISMO=75, PJSE=40), bukan data Nov saja & bukan SUM!
+        $res1 = $this->actingAs($this->admin)->getJson('/man-hours?period_type=monthly&filter_month=2026-11');
+        $res1->assertOk();
+
+        $map1 = collect($res1->json('todayBreakdown'))->keyBy('unit');
+        $this->assertEquals(100, $map1['JOTRE (Only)']['count']);
+        $this->assertEquals(75, $map1['BISMO']['count']);
+        $this->assertEquals(40, $map1['PJSE']['count']);
+        $this->assertEquals(215, $res1->json('todayTotalWorkers'));
+        // Man Hours tetap mengikuti filter November (720 + 480 + 280 = 1480)
+        $this->assertEquals(1480, $res1->json('todayTotalManhours'));
+
+        // Bulan berikutnya JOTRE diinput 120 orang -> MAX JOTRE naik menjadi 120
+        $this->actingAs($this->admin)->postJson('/man-hours/batch', [
+            'record_date' => '2026-12-01',
+            'units' => [
+                ['unit' => 'JOTRE (Only)', 'category' => 'JOTRE (Only)', 'worker_count' => 120, 'hours_per_worker' => 8, 'subtotal_man_hours' => 960],
+            ],
+        ])->assertOk();
+
+        // Input berikutnya lebih rendah (70 orang) -> MAX JOTRE tetap 120
+        $this->actingAs($this->admin)->postJson('/man-hours/batch', [
+            'record_date' => '2026-12-10',
+            'units' => [
+                ['unit' => 'JOTRE (Only)', 'category' => 'JOTRE (Only)', 'worker_count' => 70, 'hours_per_worker' => 8, 'subtotal_man_hours' => 560],
+            ],
+        ])->assertOk();
+
+        $res2 = $this->actingAs($this->admin)->getJson('/man-hours');
+        $res2->assertOk();
+        $map2 = collect($res2->json('todayBreakdown'))->keyBy('unit');
+        $this->assertEquals(120, $map2['JOTRE (Only)']['count']);
+        $this->assertEquals(75, $map2['BISMO']['count']);
+        $this->assertEquals(40, $map2['PJSE']['count']);
+        $this->assertEquals(235, $res2->json('todayTotalWorkers'));
     }
 }

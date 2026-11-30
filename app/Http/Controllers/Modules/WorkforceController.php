@@ -107,9 +107,9 @@ class WorkforceController extends Controller
         $allFiltered = (clone $query)->get();
 
         // Pagination untuk tabel riwayat
-        $perPage = (int) $request->input('per_page', 15);
-        $perPage = in_array($perPage, [5, 10, 15, 25, 50, 100], true) ? $perPage : 15;
-        $workforces = $query->paginate($perPage)->withQueryString();
+        $perPage = (int) $request->input('per_page', 10);
+        $perPage = in_array($perPage, [5, 10, 15, 25, 50, 100], true) ? $perPage : 10;
+        $workforces = $query->paginateStandard($perPage);
 
         // Highlight Workforce Berdasarkan Tanggal Terbaru yang Ada di Database
         $latestHighlight = $this->buildLatestDateHighlight($activeOperationalUnits);

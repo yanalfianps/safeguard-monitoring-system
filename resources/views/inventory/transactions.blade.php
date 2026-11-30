@@ -390,7 +390,7 @@
                 </div>
 
                 <div class="p-3 border-top">
-                    {{ $transactions->links('pagination::bootstrap-5') }}
+                    {{ $transactions->links('components.standard-pagination') }}
                 </div>
             </div>
         </main>

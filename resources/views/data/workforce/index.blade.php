@@ -748,7 +748,7 @@
                 Menampilkan {{ $workforces->firstItem() }}–{{ $workforces->lastItem() }} dari {{ $workforces->total() }} data Workforce
             </div>
             <div>
-                {{ $workforces->links('pagination::bootstrap-5') }}
+                {{ $workforces->links('components.standard-pagination') }}
             </div>
         </div>
     @endif

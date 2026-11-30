@@ -12,6 +12,7 @@ use App\Models\Workforce;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -633,7 +634,47 @@ class ManHoursController extends Controller
                 'total_manhours' => round($mhTotal, 2),
                 'last_update' => $item['last_update'] ?? '-',
             ];
-        })->values()->all();
+        })->values();
+
+        // Filter pencarian tabel Riwayat Man Hours & Manpower (tanggal atau nama perusahaan)
+        $tableSearch = trim((string) $request->input('table_search', ''));
+        $filteredHistoryRows = $historyTableRows;
+        if ($tableSearch !== '') {
+            $needle = mb_strtolower($tableSearch);
+            $filteredHistoryRows = $historyTableRows->filter(function ($r) use ($needle) {
+                if (str_contains(mb_strtolower((string) ($r['date_formatted'] ?? '')), $needle)
+                    || str_contains(mb_strtolower((string) ($r['date'] ?? '')), $needle)) {
+                    return true;
+                }
+                foreach (($r['units'] ?? []) as $uName => $uVal) {
+                    if ((int) $uVal > 0 && str_contains(mb_strtolower((string) $uName), $needle)) {
+                        return true;
+                    }
+                }
+                return false;
+            })->values();
+        }
+
+        // Pagination server-side 10 baris per halaman untuk tabel Riwayat Man Hours & Manpower
+        $historyPage = max(1, (int) $request->input('history_page', 1));
+        $historyPerPage = 10;
+        $historyTotal = $filteredHistoryRows->count();
+        $historyLastPage = max(1, (int) ceil($historyTotal / $historyPerPage));
+        if ($historyPage > $historyLastPage) {
+            $historyPage = $historyLastPage;
+        }
+        $historyPageItems = $filteredHistoryRows->slice(($historyPage - 1) * $historyPerPage, $historyPerPage)->values();
+        $historyPaginator = new LengthAwarePaginator(
+            $historyPageItems,
+            $historyTotal,
+            $historyPerPage,
+            $historyPage,
+            [
+                'path' => route('man-hours.index', [], false),
+                'pageName' => 'history_page',
+            ]
+        );
+        $historyPaginator->appends($request->except('history_page'));
 
         // 6.b Pemisahan Logika Data:
         // A. Data Statis untuk Tanggal Utama & 4 Kartu Statistik (Berdasarkan data aktual terbaru & seluruh histori DB, TIDAK terpengaruh filter)
@@ -846,8 +887,10 @@ class ManHoursController extends Controller
         $comboChartData = $trendChart;
 
         // 8. Rekap Tenaga Kerja untuk Donut Chart & Tabel Samping Kanan
-        // Tanpa filter: tampilkan data berdasarkan tanggal aktivitas terakhir ($latestActivityRow).
-        // Saat filter aktif: akumulasikan jumlah pekerja dan total man hours per perusahaan dalam rentang tanggal terpilih.
+        // Jumlah Orang (wCount): nilai maksimum (MAX) jumlah tenaga kerja per perusahaan dari seluruh riwayat input (bukan SUM dan tidak dibatasi filter tanggal).
+        // Man Hours (mhCount): tetap menggunakan perhitungan yang sudah berjalan (tanggal terbaru saat tanpa filter, atau akumulasi dalam rentang filter).
+        $allTimeMaxWorkersByCompany = $this->computeHistoricalMaxWorkersByCompany($activeCompanyList);
+
         $todayBreakdown = [];
         $todayTotalWorkers = 0;
         $todayTotalManhours = 0.0;
@@ -859,16 +902,15 @@ class ManHoursController extends Controller
             if (!empty($selectedShortUnits) && !in_array($cName, $selectedShortUnits, true)) {
                 $wCount = 0;
                 $mhCount = 0.0;
-            } elseif (!$isFilterActive) {
-                $wCount = $latestActivityRow ? (int) ($latestActivityRow['companies'][$cName]['workers'] ?? 0) : 0;
-                $mhCount = $latestActivityRow ? (float) ($latestActivityRow['companies'][$cName]['manhours'] ?? 0.0) : 0.0;
             } else {
-                $wCount = (int) $dateGroupedHistory->sum(function ($dayRow) use ($cName) {
-                    return (int) ($dayRow['companies'][$cName]['workers'] ?? 0);
-                });
-                $mhCount = (float) $dateGroupedHistory->sum(function ($dayRow) use ($cName) {
-                    return (float) ($dayRow['companies'][$cName]['manhours'] ?? 0.0);
-                });
+                $wCount = (int) ($allTimeMaxWorkersByCompany[$cName] ?? 0);
+                if (!$isFilterActive) {
+                    $mhCount = $latestActivityRow ? (float) ($latestActivityRow['companies'][$cName]['manhours'] ?? 0.0) : 0.0;
+                } else {
+                    $mhCount = (float) $dateGroupedHistory->sum(function ($dayRow) use ($cName) {
+                        return (float) ($dayRow['companies'][$cName]['manhours'] ?? 0.0);
+                    });
+                }
             }
 
             $todayTotalWorkers += $wCount;
@@ -911,12 +953,11 @@ class ManHoursController extends Controller
             'cumulative_hours' => collect($dailyAccumulation)->pluck('cumulative_hours')->reverse()->values()->all(),
         ];
 
-        $perPage = (int) $request->input('per_page', 15);
+        $perPage = (int) $request->input('per_page', 10);
         $manHours = (clone $manHourQuery)
             ->orderBy('work_date', 'desc')
             ->orderBy('id', 'desc')
-            ->paginate($perPage)
-            ->withQueryString();
+            ->paginateStandard($perPage);
 
         $categories = Workforce::CATEGORIES;
         $units = $operationalUnits->pluck('name')->all();
@@ -946,7 +987,9 @@ class ManHoursController extends Controller
                 'chartData' => $chartData,
                 'trendChart' => $trendChart,
                 'comboChartData' => $comboChartData,
-                'historyTableRows' => $historyTableRows,
+                'historyTableRows' => $historyPaginator->items(),
+                'historyFirstItem' => $historyPaginator->firstItem() ?? 1,
+                'historyPaginationHtml' => view('components.standard-pagination', ['paginator' => $historyPaginator])->render(),
                 'dateGroupedHistory' => $dateGroupedHistory,
                 'todayBreakdown' => $todayBreakdown,
                 'todayTotalWorkers' => $todayTotalWorkers,
@@ -971,6 +1014,7 @@ class ManHoursController extends Controller
             'trendChart',
             'comboChartData',
             'historyTableRows',
+            'historyPaginator',
             'dateGroupedHistory',
             'todayBreakdown',
             'todayTotalWorkers',
@@ -1511,6 +1555,22 @@ class ManHoursController extends Controller
      */
     public function export(Request $request)
     {
+        $periodTypeRaw = strtolower((string) $request->input('period_type', ''));
+        if ($periodTypeRaw === 'custom') {
+            $sRaw = $request->input('start_date');
+            $eRaw = $request->input('end_date');
+            if ($sRaw && $eRaw && Carbon::parse($eRaw)->lt(Carbon::parse($sRaw))) {
+                if ($request->wantsJson() || $request->ajax()) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Tanggal mulai tidak boleh lebih besar daripada tanggal akhir.',
+                    ], 422);
+                }
+                return redirect()->route('man-hours.index')
+                    ->with('error', 'Tanggal mulai tidak boleh lebih besar daripada tanggal akhir.');
+            }
+        }
+
         $periodInfo = $this->resolvePeriodFilter($request);
         $startDate = $periodInfo['start_date'];
         $endDate = $periodInfo['end_date'];
@@ -1644,7 +1704,7 @@ class ManHoursController extends Controller
             'periodLabel' => $periodInfo['label'],
             'unitFilter' => !empty($selectedUnits) ? implode(', ', $selectedUnits) : ($unitFilter === 'all' ? 'Semua Perusahaan' : $unitFilter),
             'userName' => auth()->check() ? auth()->user()->name : 'Administrator',
-            'generatedAt' => now()->locale('id')->translatedFormat('d F Y, H:i:s'),
+            'generatedAt' => now()->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d F Y, H:i'),
         ])->setPaper('a4', 'landscape');
 
         ActivityLog::record([
@@ -1653,7 +1713,12 @@ class ManHoursController extends Controller
             'description' => 'Mengekspor laporan PDF data Man Hours & Manpower (' . count($pdfRows) . ' tanggal pencatatan)',
         ]);
 
-        return $pdf->download('Laporan-Man-Hours-Manpower-' . now()->format('Ymd-His') . '.pdf');
+        $filename = 'Laporan-Man-Hours-Manpower-' . now()->format('Ymd-His') . '.pdf';
+        if ($request->boolean('preview')) {
+            return $pdf->stream($filename);
+        }
+
+        return $pdf->download($filename);
     }
 
     /**
@@ -1782,6 +1847,61 @@ class ManHoursController extends Controller
     /**
      * Resolusi Filter Periode Dinamis (all, daily, weekly, monthly, yearly, custom).
      */
+    /**
+     * Hitung nilai maksimum (MAX) jumlah tenaga kerja per perusahaan dari seluruh riwayat input di database.
+     * Perhitungan dilakukan per tanggal per perusahaan, lalu diambil nilai tertinggi sepanjang riwayat.
+     *
+     * @param  array<int, string>  $activeCompanyList
+     * @return array<string, int>
+     */
+    protected function computeHistoricalMaxWorkersByCompany(array $activeCompanyList): array
+    {
+        $maxByCompany = array_fill_keys($activeCompanyList, 0);
+
+        $allWorkforces = Workforce::select(['record_date', 'unit', 'category', 'worker_count'])
+            ->whereNotNull('record_date')
+            ->get();
+
+        $groupedByDate = $allWorkforces->groupBy(function ($item) {
+            return $item->record_date ? $item->record_date->format('Y-m-d') : 'Unknown';
+        });
+
+        foreach ($groupedByDate as $dateKey => $rows) {
+            if ($dateKey === 'Unknown') {
+                continue;
+            }
+            $dailySumByCompany = [];
+            foreach ($rows as $row) {
+                $companyName = $this->resolveTargetCompany($row->unit, $row->category, $activeCompanyList);
+                if (!isset($dailySumByCompany[$companyName])) {
+                    $dailySumByCompany[$companyName] = 0;
+                }
+                $dailySumByCompany[$companyName] += (int) $row->worker_count;
+            }
+
+            foreach ($dailySumByCompany as $companyName => $dailyTotal) {
+                if (!isset($maxByCompany[$companyName]) || $dailyTotal > $maxByCompany[$companyName]) {
+                    $maxByCompany[$companyName] = $dailyTotal;
+                }
+            }
+        }
+
+        foreach (self::DEFAULT_OCTOBER_DAYS as $octDate => $defDay) {
+            if ($groupedByDate->has($octDate)) {
+                continue;
+            }
+            foreach (($defDay['units'] ?? []) as $uName => $uCount) {
+                $mapped = $this->resolveTargetCompany($uName, $uName, $activeCompanyList);
+                $val = (int) $uCount;
+                if (!isset($maxByCompany[$mapped]) || $val > $maxByCompany[$mapped]) {
+                    $maxByCompany[$mapped] = $val;
+                }
+            }
+        }
+
+        return $maxByCompany;
+    }
+
     private function resolvePeriodFilter(Request $request): array
     {
         $defaultPeriod = ($request->filled('start_date') || $request->filled('end_date')) ? 'custom' : 'all';

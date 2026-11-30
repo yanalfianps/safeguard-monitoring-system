@@ -105,7 +105,7 @@ class BudgetMonitoringController extends Controller
                   ->orWhere('description', 'like', "%{$searchWbs}%");
             });
         }
-        $wbsRecords = $wbsTableQuery->orderBy('wbs_number', 'asc')->paginate(10, ['*'], 'page_wbs')->withQueryString();
+        $wbsRecords = $wbsTableQuery->orderBy('wbs_number', 'asc')->paginateStandard(10, 'page_wbs');
 
         // Tab PO: Daftar PO
         $searchPo = trim((string) $request->input('search_po', ''));
@@ -125,7 +125,7 @@ class BudgetMonitoringController extends Controller
                   });
             });
         }
-        $poRecords = $poTableQuery->orderBy('po_date', 'desc')->orderBy('id', 'desc')->paginate(10, ['*'], 'page_po')->withQueryString();
+        $poRecords = $poTableQuery->orderBy('po_date', 'desc')->orderBy('id', 'desc')->paginateStandard(10, 'page_po');
 
         // Tab Realisasi PO: Pembayaran Bertahap
         $searchPay = trim((string) $request->input('search_pay', ''));
@@ -148,7 +148,7 @@ class BudgetMonitoringController extends Controller
                   });
             });
         }
-        $poPaymentRecords = $payTableQuery->orderBy('payment_date', 'desc')->orderBy('id', 'desc')->paginate(10, ['*'], 'page_pay')->withQueryString();
+        $poPaymentRecords = $payTableQuery->orderBy('payment_date', 'desc')->orderBy('id', 'desc')->paginateStandard(10, 'page_pay');
 
         // Tab Realisasi Non-PO
         $searchNonPo = trim((string) $request->input('search_non_po', ''));
@@ -168,7 +168,7 @@ class BudgetMonitoringController extends Controller
                   });
             });
         }
-        $nonPoRecords = $nonPoTableQuery->orderBy('transaction_date', 'desc')->orderBy('id', 'desc')->paginate(10, ['*'], 'page_npo')->withQueryString();
+        $nonPoRecords = $nonPoTableQuery->orderBy('transaction_date', 'desc')->orderBy('id', 'desc')->paginateStandard(10, 'page_npo');
 
         // Tab Pengalihan Anggaran
         $searchTransfer = trim((string) $request->input('search_transfer', ''));
@@ -187,7 +187,7 @@ class BudgetMonitoringController extends Controller
                   });
             });
         }
-        $transferRecords = $transferTableQuery->orderBy('transfer_date', 'desc')->orderBy('id', 'desc')->paginate(10, ['*'], 'page_trf')->withQueryString();
+        $transferRecords = $transferTableQuery->orderBy('transfer_date', 'desc')->orderBy('id', 'desc')->paginateStandard(10, 'page_trf');
 
         // Tab Riwayat Transaksi Keuangan
         $searchTrx = trim((string) $request->input('search_trx', ''));
@@ -215,7 +215,7 @@ class BudgetMonitoringController extends Controller
         if ($request->filled('trx_start_date') && $request->filled('trx_end_date')) {
             $trxTableQuery->whereBetween('transaction_date', [$request->input('trx_start_date'), $request->input('trx_end_date')]);
         }
-        $transactionRecords = $trxTableQuery->orderBy('transaction_date', 'desc')->orderBy('id', 'desc')->paginate(15, ['*'], 'page_trx')->withQueryString();
+        $transactionRecords = $trxTableQuery->orderBy('transaction_date', 'desc')->orderBy('id', 'desc')->paginateStandard(10, 'page_trx');
 
         // Nomor otomatis untuk modal pembuatan
         $nextWbsNumber = BudgetWbs::generateNextWbsNumber();

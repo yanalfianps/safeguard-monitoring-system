@@ -786,7 +786,7 @@
         </div>
         @if($issues->hasPages())
             <div>
-                {{ $issues->links('pagination::bootstrap-5') }}
+                {{ $issues->links('components.standard-pagination') }}
             </div>
         @endif
     </div>
@@ -969,20 +969,8 @@
 <div class="modal fade" id="exportPdfModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
-            <form method="GET" action="{{ route('issue-follow-up.export') }}" id="exportPdfForm">
-                <!-- Pertahankan filter pencarian/tanggal/status/sumber saat ini -->
-                @if(request('start_date'))
-                    <input type="hidden" name="start_date" value="{{ request('start_date') }}">
-                @endif
-                @if(request('end_date'))
-                    <input type="hidden" name="end_date" value="{{ request('end_date') }}">
-                @endif
-                @if(request('status'))
-                    <input type="hidden" name="status" value="{{ request('status') }}">
-                @endif
-                @if(request('category'))
-                    <input type="hidden" name="category" value="{{ request('category') }}">
-                @endif
+            <form method="GET" action="{{ route('issue-follow-up.export', [], false) }}" id="exportPdfForm">
+                <!-- Pertahankan filter pencarian aktif bila ada -->
                 @if(request('search'))
                     <input type="hidden" name="search" value="{{ request('search') }}">
                 @endif
@@ -994,14 +982,25 @@
                         </div>
                         <div>
                             <h5 class="modal-title fw-bold">Export PDF Temuan &amp; Tindak Lanjut</h5>
-                            <div class="text-muted" style="font-size:11px;">Pilih Fungsi Safeguard yang ingin diexport ke dokumen PDF</div>
+                            <div class="text-muted" style="font-size:11px;">Atur rentang tanggal, Fungsi Safeguard, Status, dan Sumber Temuan sebelum preview atau export</div>
                         </div>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body p-4">
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label for="exportIfuStartDate" class="form-label fw-semibold text-dark mb-1" style="font-size:12px;">Tanggal Mulai (Opsional)</label>
+                            <input type="date" class="form-control form-control-sm" id="exportIfuStartDate" name="start_date" value="{{ request('start_date') }}">
+                        </div>
+                        <div class="col-6">
+                            <label for="exportIfuEndDate" class="form-label fw-semibold text-dark mb-1" style="font-size:12px;">Tanggal Selesai (Opsional)</label>
+                            <input type="date" class="form-control form-control-sm" id="exportIfuEndDate" name="end_date" value="{{ request('end_date') }}">
+                        </div>
+                    </div>
+
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <label class="form-label fw-bold text-dark mb-0" style="font-size:12.5px;">Pilih Fungsi Safeguard:</label>
+                        <label class="form-label fw-bold text-dark mb-0" style="font-size:12.5px;">Fungsi Safeguard:</label>
                         <div class="d-flex gap-2">
                             <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size:11.5px;" onclick="toggleAllExportDivisions(true)">Pilih Semua</button>
                             <span class="text-muted">|</span>
@@ -1017,7 +1016,7 @@
                                        name="hsse_divisions[]"
                                        value="{{ $divCode }}"
                                        id="expDiv_{{ $divCode }}"
-                                       {{ ($currDiv === '' || $currDiv === $divCode) ? 'checked' : '' }}>
+                                       checked>
                                 <label class="form-check-label fw-medium text-dark" for="expDiv_{{ $divCode }}" style="font-size:13px;">
                                     {{ $divLabel }}
                                 </label>
@@ -1025,16 +1024,33 @@
                         @endforeach
                     </div>
 
-                    <div class="d-grid">
-                        <a href="{{ route('issue-follow-up.export', request()->query()) }}" class="btn btn-outline-secondary btn-sm">
-                            <i class="bi bi-check2-all me-1"></i> Export Seluruh Fungsi (Sesuai Filter Saat Ini)
-                        </a>
+                    <div class="row g-2">
+                        <div class="col-md-5">
+                            <label for="exportIfuStatus" class="form-label fw-semibold text-dark mb-1" style="font-size:12px;">Status</label>
+                            <select name="status" id="exportIfuStatus" class="form-select form-select-sm">
+                                <option value="">All</option>
+                                <option value="Open" {{ strcasecmp($currStatus, 'Open') === 0 ? 'selected' : '' }}>Open</option>
+                                <option value="Closed" {{ in_array(strtolower($currStatus), ['closed', 'close'], true) ? 'selected' : '' }}>Closed</option>
+                            </select>
+                        </div>
+                        <div class="col-md-7">
+                            <label for="exportIfuCategory" class="form-label fw-semibold text-dark mb-1" style="font-size:12px;">Sumber Temuan</label>
+                            <select name="category" id="exportIfuCategory" class="form-select form-select-sm">
+                                <option value="">Semua Sumber Temuan</option>
+                                @foreach($categories as $cat)
+                                    <option value="{{ $cat }}" {{ request('category') === $cat ? 'selected' : '' }}>{{ $cat }}</option>
+                                @endforeach
+                            </select>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer border-top bg-light">
                     <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-outline-primary btn-sm px-3" id="btnPreviewIfuPdf">
+                        <i class="bi bi-eye me-1"></i> Preview PDF
+                    </button>
                     <button type="submit" class="btn btn-danger btn-sm px-4">
-                        <i class="bi bi-file-earmark-pdf-fill me-1"></i> Download PDF Terpilih
+                        <i class="bi bi-file-earmark-pdf-fill me-1"></i> Export PDF
                     </button>
                 </div>
             </form>
@@ -1456,6 +1472,13 @@
                 sources.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
             if (sources.includes(currentFilter)) filterCat.value = currentFilter;
         }
+        const exportCat = document.getElementById('exportIfuCategory');
+        if (exportCat) {
+            const currentExportCat = exportCat.value;
+            exportCat.innerHTML = `<option value="">Semua Sumber Temuan</option>` +
+                sources.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+            if (sources.includes(currentExportCat)) exportCat.value = currentExportCat;
+        }
     }
 
     function syncIfuDateRangeState() {
@@ -1490,6 +1513,56 @@
             cb.checked = checked;
         });
     }
+
+    function validateIfuExportForm() {
+        const checkedDivs = document.querySelectorAll('.export-division-checkbox:checked').length;
+        if (checkedDivs === 0) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Pilihan Belum Lengkap',
+                text: 'Pilih minimal satu Fungsi Safeguard untuk diekspor.'
+            });
+            return false;
+        }
+        const startVal = (document.getElementById('exportIfuStartDate')?.value || '').trim();
+        const endVal = (document.getElementById('exportIfuEndDate')?.value || '').trim();
+        if ((startVal && !endVal) || (!startVal && endVal)) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Rentang Tanggal Tidak Lengkap',
+                text: 'Isi kedua tanggal atau kosongkan keduanya.'
+            });
+            return false;
+        }
+        if (startVal && endVal && startVal > endVal) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Rentang Tanggal Tidak Valid',
+                text: 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.'
+            });
+            return false;
+        }
+        return true;
+    }
+
+    document.getElementById('exportPdfForm')?.addEventListener('submit', function(e) {
+        if (!validateIfuExportForm()) {
+            e.preventDefault();
+            return;
+        }
+        const modalEl = document.getElementById('exportPdfModal');
+        if (modalEl) {
+            bootstrap.Modal.getInstance(modalEl)?.hide();
+        }
+    });
+
+    document.getElementById('btnPreviewIfuPdf')?.addEventListener('click', function() {
+        if (!validateIfuExportForm()) return;
+        const form = document.getElementById('exportPdfForm');
+        const params = new URLSearchParams(new FormData(form));
+        params.set('preview', '1');
+        window.open("{{ route('issue-follow-up.export', [], false) }}?" + params.toString(), '_blank', 'noopener');
+    });
 
     function deleteIssuePrompt(id, title, code) {
         Swal.fire({

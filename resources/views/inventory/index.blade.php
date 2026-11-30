@@ -972,7 +972,7 @@
         </div>
 
         <div class="p-3 border-top">
-            {{ $items->links('pagination::bootstrap-5') }}
+            {{ $items->links('components.standard-pagination') }}
         </div>
     </div>
 
@@ -1180,7 +1180,7 @@
         </div>
 
         <div class="p-3 border-top">
-            {{ $transactions->links('pagination::bootstrap-5') }}
+            {{ $transactions->links('components.standard-pagination') }}
         </div>
     </div>
 
@@ -1497,7 +1497,7 @@
         </div>
 
         <div class="p-3 border-top">
-            {{ $borrowings->links('pagination::bootstrap-5') }}
+            {{ $borrowings->links('components.standard-pagination') }}
         </div>
     </div>
 
@@ -1715,7 +1715,7 @@
         </div>
 
         <div class="p-3 border-top">
-            {{ $borrowHistories->links('pagination::bootstrap-5') }}
+            {{ $borrowHistories->links('components.standard-pagination') }}
         </div>
     </div>
 @endif

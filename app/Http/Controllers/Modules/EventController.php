@@ -255,8 +255,7 @@ class EventController extends Controller
         $events = $query->orderBy('event_date', 'desc')
             ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc')
-            ->paginate($perPage)
-            ->withQueryString();
+            ->paginateStandard($perPage);
 
         // 5. Master Data Perusahaan / Instansi
         $companies = EventCompany::where('is_active', true)->orderBy('name')->pluck('name')->toArray();
@@ -996,6 +995,15 @@ class EventController extends Controller
      */
     public function export(Request $request): Response
     {
+        $request->validate([
+            'start_date' => ['nullable', 'date', 'required_with:end_date'],
+            'end_date' => ['nullable', 'date', 'required_with:start_date', 'after_or_equal:start_date'],
+        ], [
+            'start_date.required_with' => 'Tanggal mulai wajib diisi jika tanggal selesai dipilih.',
+            'end_date.required_with' => 'Tanggal selesai wajib diisi jika tanggal mulai dipilih.',
+            'end_date.after_or_equal' => 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.',
+        ]);
+
         Event::syncAutomaticStatuses();
 
         $query = Event::query()->withCount('documents')->with(['documents']);
@@ -1096,11 +1104,21 @@ class EventController extends Controller
             $filterScope .= ' (' . $request->input('status') . ')';
         }
 
+        $filterSummaryParts = [
+            'Fungsi: ' . (!empty($selectedFunctions) ? implode(', ', $selectedFunctions) : 'Semua'),
+            'Status: ' . ($request->filled('status') && strtolower((string) $request->input('status')) !== 'all' ? $request->input('status') : 'Semua'),
+            'Perusahaan: ' . (!empty($selectedCompanies) ? implode(', ', $selectedCompanies) : 'Semua'),
+        ];
+        if ($request->filled('search')) {
+            $filterSummaryParts[] = 'Pencarian: "' . $request->input('search') . '"';
+        }
+
         $pdf = Pdf::loadView('exports.events-pdf', [
             'reportTitle' => 'LAPORAN DAFTAR KEGIATAN & EVENTS HSSE',
             'moduleName' => 'Events',
             'filterPeriod' => $filterPeriod,
             'filterScope' => $filterScope,
+            'filterSummary' => implode(' | ', $filterSummaryParts),
             'totalRecords' => $totalRecords,
             'selesaiCount' => $selesaiCount,
             'berlangsungCount' => $berlangsungCount,
@@ -1121,12 +1139,18 @@ class EventController extends Controller
             'generatedAt' => now()->translatedFormat('d F Y, H:i:s'),
         ])->setPaper('a4', 'landscape');
 
+        $filename = 'Laporan-Events-HSSE-' . now()->format('Ymd-His') . '.pdf';
+
+        if ($request->boolean('preview')) {
+            return $pdf->stream($filename);
+        }
+
         ActivityLog::record([
             'module' => 'events',
             'action' => 'EXPORT',
             'description' => 'Mengekspor laporan PDF data Events (' . $records->count() . ' data)',
         ]);
 
-        return $pdf->download('Laporan-Events-HSSE-' . now()->format('Ymd-His') . '.pdf');
+        return $pdf->download($filename);
     }
 }

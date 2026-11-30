@@ -70,13 +70,4 @@
     </table>
 </div>
 
-@if($historyTableRecords->hasPages())
-    <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
-        <div class="small text-muted">
-            Menampilkan {{ $historyTableRecords->firstItem() }} sampai {{ $historyTableRecords->lastItem() }} dari {{ $historyTableRecords->total() }} data
-        </div>
-        <div>
-            {{ $historyTableRecords->links() }}
-        </div>
-    </div>
-@endif
+{{ $historyTableRecords->links('components.standard-pagination') }}

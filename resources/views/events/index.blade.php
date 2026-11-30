@@ -941,7 +941,7 @@
             Menampilkan {{ $events->firstItem() ?? 0 }} - {{ $events->lastItem() ?? 0 }} dari {{ $events->total() }} data
         </div>
         <div>
-            {{ $events->links('pagination::bootstrap-4') }}
+            {{ $events->links('components.standard-pagination') }}
         </div>
     </div>
 </div>
@@ -1381,7 +1381,7 @@
                 </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="formExportPdf" method="GET" action="{{ route('events.export') }}">
+            <form id="formExportPdf" method="GET" action="{{ route('events.export', [], false) }}">
                 <!-- Bawa serta filter aktif dari halaman utama bila ada -->
                 @if(request('search'))
                     <input type="hidden" name="search" value="{{ request('search') }}">
@@ -1389,19 +1389,13 @@
                 @if(request('status') && request('status') !== 'All')
                     <input type="hidden" name="status" value="{{ request('status') }}">
                 @endif
-                @if(request('start_date'))
-                    <input type="hidden" name="start_date" value="{{ request('start_date') }}">
-                @endif
-                @if(request('end_date'))
-                    <input type="hidden" name="end_date" value="{{ request('end_date') }}">
-                @endif
 
                 <div class="modal-body p-4">
                     <!-- Shortcut Pilih Semua Global -->
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-3 mb-3 rounded-3 border" style="background: #f8fafc;">
                         <div>
                             <div class="fw-bold text-dark" style="font-size: 13px;">Pilih Kriteria Kegiatan untuk Diekspor</div>
-                            <div class="text-muted" style="font-size: 11.5px;">Centang Kategori Fungsi Safeguard dan Perusahaan/Instansi yang ingin disertakan dalam laporan PDF.</div>
+                            <div class="text-muted" style="font-size: 11.5px;">Centang Kategori Fungsi Safeguard, Perusahaan/Instansi, dan tentukan rentang tanggal (opsional).</div>
                         </div>
                         <div class="form-check form-switch mb-0">
                             <input class="form-check-input" type="checkbox" id="checkAllExportGlobal" checked onchange="toggleAllExportCheckboxes(this.checked)" style="cursor: pointer;">
@@ -1409,6 +1403,24 @@
                                 Pilih Semua (Select All)
                             </label>
                         </div>
+                    </div>
+
+                    <!-- Rentang Tanggal Opsional -->
+                    <div class="p-3 mb-3 rounded-3 border" style="background: #ffffff;">
+                        <div class="fw-bold text-dark mb-2" style="font-size: 12.5px;">
+                            <i class="bi bi-calendar-range text-primary me-1"></i> Rentang Tanggal (Opsional)
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label for="exportEventStartDate" class="form-label mb-1 text-muted" style="font-size: 11.5px;">Tanggal Mulai</label>
+                                <input type="date" class="form-control form-control-sm" id="exportEventStartDate" name="start_date" value="{{ request('start_date') }}">
+                            </div>
+                            <div class="col-md-6">
+                                <label for="exportEventEndDate" class="form-label mb-1 text-muted" style="font-size: 11.5px;">Tanggal Selesai</label>
+                                <input type="date" class="form-control form-control-sm" id="exportEventEndDate" name="end_date" value="{{ request('end_date') }}">
+                            </div>
+                        </div>
+                        <div class="form-text mt-1" style="font-size: 11px;">Kosongkan keduanya untuk mengekspor seluruh periode.</div>
                     </div>
 
                     <div class="row g-3">
@@ -1469,8 +1481,11 @@
                 </div>
                 <div class="modal-footer bg-light px-4 py-2 border-top">
                     <button type="button" class="btn btn-sm btn-outline-secondary px-3" data-bs-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary px-3 fw-semibold d-inline-flex align-items-center gap-1" id="btnPreviewEventsPdf">
+                        <i class="bi bi-eye"></i> Preview PDF
+                    </button>
                     <button type="submit" class="btn btn-sm btn-danger px-4 fw-semibold d-inline-flex align-items-center gap-1" id="btnSubmitDownloadPdf">
-                        <i class="bi bi-file-earmark-pdf-fill"></i> Download PDF
+                        <i class="bi bi-file-earmark-pdf-fill"></i> Export PDF
                     </button>
                 </div>
             </form>
@@ -2350,18 +2365,47 @@
         }
 
         const formExportPdf = document.getElementById('formExportPdf');
+        const validateEventsExportForm = () => {
+            const checkedSg = document.querySelectorAll('.export-safeguard-cb:checked').length;
+            const checkedComp = document.querySelectorAll('.export-company-cb:checked').length;
+
+            if (checkedSg === 0 || checkedComp === 0) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Pilihan Belum Lengkap',
+                    text: 'Silakan pilih minimal satu Kategori Fungsi Safeguard dan satu Perusahaan/Instansi untuk diekspor.'
+                });
+                return false;
+            }
+
+            const startDateVal = (document.getElementById('exportEventStartDate')?.value || '').trim();
+            const endDateVal = (document.getElementById('exportEventEndDate')?.value || '').trim();
+
+            if ((startDateVal && !endDateVal) || (!startDateVal && endDateVal)) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Rentang Tanggal Tidak Lengkap',
+                    text: 'Isi kedua tanggal (Tanggal Mulai dan Tanggal Selesai) atau kosongkan keduanya.'
+                });
+                return false;
+            }
+
+            if (startDateVal && endDateVal && startDateVal > endDateVal) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Rentang Tanggal Tidak Valid',
+                    text: 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.'
+                });
+                return false;
+            }
+
+            return true;
+        };
+
         if (formExportPdf) {
             formExportPdf.addEventListener('submit', function(e) {
-                const checkedSg = document.querySelectorAll('.export-safeguard-cb:checked').length;
-                const checkedComp = document.querySelectorAll('.export-company-cb:checked').length;
-
-                if (checkedSg === 0 || checkedComp === 0) {
+                if (!validateEventsExportForm()) {
                     e.preventDefault();
-                    Swal.fire({
-                        icon: 'warning',
-                        title: 'Pilihan Belum Lengkap',
-                        text: 'Silakan pilih minimal satu Kategori Fungsi Safeguard dan satu Perusahaan/Instansi untuk diekspor.'
-                    });
                     return;
                 }
 
@@ -2372,6 +2416,18 @@
                     if (inst) inst.hide();
                 }
             });
+
+            const btnPreviewEventsPdf = document.getElementById('btnPreviewEventsPdf');
+            if (btnPreviewEventsPdf) {
+                btnPreviewEventsPdf.addEventListener('click', function() {
+                    if (!validateEventsExportForm()) {
+                        return;
+                    }
+                    const params = new URLSearchParams(new FormData(formExportPdf));
+                    params.set('preview', '1');
+                    window.open("{{ route('events.export', [], false) }}?" + params.toString(), '_blank', 'noopener');
+                });
+            }
         }
     });
 

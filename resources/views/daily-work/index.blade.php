@@ -813,6 +813,108 @@
 </div>
 
 <!-- ========================================================================= -->
+<!-- MODAL: PENGATURAN EXPORT PDF DAILY WORK -->
+<!-- ========================================================================= -->
+<div class="modal fade" id="modalExportDailyWorkPdf" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 560px;">
+        <div class="modal-content modal-custom-content border-0 shadow-lg" style="border-radius: 12px; overflow: hidden;">
+            <div class="modal-header modal-header-themed teal py-3 px-4">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" style="font-size: 15px;">
+                        <i class="bi bi-file-earmark-pdf-fill me-2"></i>Pengaturan Export PDF Daily Work
+                    </h5>
+                    <small style="opacity: 0.9; font-size: 11.5px;">Pilih filter perusahaan, kategori SIKA, dan rentang tanggal (opsional)</small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body p-4">
+                <!-- 1. Filter Perusahaan (Hierarkis, Multi-select & Search) -->
+                <div class="mb-3">
+                    <label class="form-label small fw-bold text-dark mb-1">
+                        <i class="bi bi-building text-success me-1"></i>1. Filter Perusahaan
+                    </label>
+                    <div class="dropdown position-relative" id="exportCompanyDropdownWrap">
+                        <button type="button"
+                                class="form-select form-select-sm text-start d-flex justify-content-between align-items-center"
+                                id="exportCompanyTrigger"
+                                data-bs-toggle="dropdown"
+                                data-bs-auto-close="outside"
+                                aria-expanded="false"
+                                style="cursor: pointer; background-color: #fff;">
+                            <span id="exportCompanyTriggerLabel" class="text-truncate">Semua Perusahaan</span>
+                            <i class="bi bi-chevron-down text-muted ms-1" style="font-size: 11px;"></i>
+                        </button>
+                        <div class="dropdown-menu p-0 shadow border w-100" id="exportCompanyMenu" style="font-size: 12px; z-index: 1065;">
+                            <div class="p-2 border-bottom bg-light">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                    <input type="search" id="exportCompanyFilterSearch" class="form-control border-start-0" placeholder="Cari perusahaan atau subcon..." autocomplete="off">
+                                </div>
+                            </div>
+                            <div id="exportCompanyFilterListContainer" style="max-height: 230px; overflow-y: auto;" class="p-2">
+                                <!-- Populated by JS using getCompanyHierarchy(true) -->
+                            </div>
+                            <div class="p-2 border-top bg-light d-flex justify-content-between align-items-center">
+                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetExportCompanyFilter()" style="font-size:11px;">
+                                    <i class="bi bi-arrow-counterclockwise me-1"></i>Reset
+                                </button>
+                                <button type="button" class="btn btn-sm btn-teal" onclick="closeExportCompanyDropdown()" style="font-size:11px;">
+                                    <i class="bi bi-check2 me-1"></i>Selesai
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Filter SIKA -->
+                <div class="mb-3">
+                    <label for="exportSikaFilter" class="form-label small fw-bold text-dark mb-1">
+                        <i class="bi bi-shield-check text-success me-1"></i>2. Filter Kategori SIKA
+                    </label>
+                    <select id="exportSikaFilter" class="form-select form-select-sm">
+                        <option value="">Semua SIKA</option>
+                        @foreach($sikkas as $s)
+                            <option value="{{ $s->name }}">{{ $s->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <!-- 3. Filter Rentang Tanggal (Opsional) -->
+                <div class="mb-2">
+                    <label class="form-label small fw-bold text-dark mb-1">
+                        <i class="bi bi-calendar-range text-success me-1"></i>3. Rentang Tanggal <span class="text-muted fw-normal">(Opsional)</span>
+                    </label>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label for="exportStartDate" class="form-label text-muted mb-0" style="font-size: 11px;">Tanggal Mulai</label>
+                            <input type="date" id="exportStartDate" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-6">
+                            <label for="exportEndDate" class="form-label text-muted mb-0" style="font-size: 11px;">Tanggal Akhir</label>
+                            <input type="date" id="exportEndDate" class="form-control form-control-sm">
+                        </div>
+                    </div>
+                    <small class="text-muted d-block mt-1" style="font-size: 11px;">
+                        <i class="bi bi-info-circle me-1 text-success"></i>Kosongkan tanggal untuk mengekspor seluruh riwayat sesuai filter yang dipilih.
+                    </small>
+                </div>
+            </div>
+            <div class="modal-footer py-2.5 px-4 bg-light border-top d-flex justify-content-between">
+                <button type="button" class="btn btn-sm btn-secondary px-3" data-bs-dismiss="modal">Batal</button>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-success px-3 fw-semibold" onclick="submitDailyWorkExportPdf(true)">
+                        <i class="bi bi-eye me-1"></i> Preview PDF
+                    </button>
+                    <button type="button" class="btn btn-sm btn-danger px-3 fw-semibold" onclick="submitDailyWorkExportPdf(false)">
+                        <i class="bi bi-file-earmark-pdf-fill me-1"></i> Export PDF
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
 <!-- MODAL: TAMBAH / EDIT PEKERJAAN -->
 <!-- ========================================================================= -->
 <div class="modal fade" id="workModal" aria-hidden="true">
@@ -1547,18 +1649,54 @@
         }).join('');
 
         const endCount = Math.min(startIndex + perPage, totalItems);
-        $('tableInfo').textContent = `Menampilkan ${startIndex + 1} - ${endCount} dari ${totalItems} data`;
+        $('tableInfo').innerHTML = `Menampilkan <strong>${startIndex + 1}</strong>–<strong>${endCount}</strong> dari <strong>${totalItems}</strong> data &bull; Halaman <strong>${currentPage}</strong> dari <strong>${totalPages}</strong>`;
 
-        let paginationHtml = '';
-        for (let p = 1; p <= totalPages; p++) {
-            const activeStyle = p === currentPage ? 'background:#0d9488; border-color:#0d9488; color:white;' : '';
-            paginationHtml += `
-                <button class="btn btn-sm ${p === currentPage ? 'btn-teal' : 'btn-outline-secondary'}" style="${activeStyle}" onclick="goToPage(${p})">
-                    ${p}
-                </button>
-            `;
+        if (totalPages <= 1) {
+            $('pagination').innerHTML = '';
+            return;
         }
+
+        const winStart = Math.max(1, Math.min(currentPage - 2, totalPages - 4));
+        const winEnd = Math.min(totalPages, winStart + 4);
+
+        let paginationHtml = '<ul class="pagination pagination-sm mb-0">';
+        paginationHtml += currentPage <= 1
+            ? '<li class="page-item disabled"><span class="page-link">&lsaquo; Prev</span></li>'
+            : `<li class="page-item"><button type="button" class="page-link" onclick="goToPage(${currentPage - 1})">&lsaquo; Prev</button></li>`;
+
+        for (let p = winStart; p <= winEnd; p++) {
+            if (p === currentPage) {
+                paginationHtml += `<li class="page-item active"><span class="page-link" style="background:#0d9488; border-color:#0d9488; color:#fff;">${p}</span></li>`;
+            } else {
+                paginationHtml += `<li class="page-item"><button type="button" class="page-link" onclick="goToPage(${p})">${p}</button></li>`;
+            }
+        }
+
+        paginationHtml += currentPage >= totalPages
+            ? '<li class="page-item disabled"><span class="page-link">Next &rsaquo;</span></li>'
+            : `<li class="page-item"><button type="button" class="page-link" onclick="goToPage(${currentPage + 1})">Next &rsaquo;</button></li>`;
+        paginationHtml += '</ul>';
+
+        paginationHtml += `
+            <form class="d-inline-flex align-items-center gap-1 ms-2" onsubmit="return jumpDailyWorkPage(event, ${totalPages})">
+                <span class="small text-muted text-nowrap">Hal:</span>
+                <input type="number" id="dailyWorkJumpInput" class="form-control form-control-sm text-center" min="1" max="${totalPages}" value="${currentPage}" style="width: 58px;" required>
+                <button type="submit" class="btn btn-sm btn-outline-success px-2 text-nowrap fw-semibold">Pergi</button>
+            </form>
+        `;
         $('pagination').innerHTML = paginationHtml;
+    }
+
+    function jumpDailyWorkPage(e, totalPages) {
+        e.preventDefault();
+        const input = document.getElementById('dailyWorkJumpInput');
+        const val = parseInt(input?.value || '1', 10);
+        if (isNaN(val) || val < 1 || val > totalPages) {
+            if (input) input.value = Math.max(1, Math.min(totalPages, isNaN(val) ? 1 : val));
+            return false;
+        }
+        goToPage(val);
+        return false;
     }
 
     function goToPage(page) {
@@ -3643,27 +3781,254 @@
     }
 
     // =========================================================================
-    // EXPORT PDF (SESUAI MODE TAMPILAN: HARI INI ATAU SEMUA RIWAYAT)
+    // EXPORT PDF (MODAL PENGATURAN PERUSAHAAN, SIKA, & RENTANG TANGGAL OPSIONAL)
     // =========================================================================
+    let exportCompanySet = new Set();
+    let exportSubconExpanded = {};
+
     function exportPDF() {
-        const params = new URLSearchParams();
-        params.set('date_mode', currentMode);
+        // Sinkronkan pilihan awal dari filter halaman saat modal dibuka
+        exportCompanySet = new Set(filterCompanySet);
+        updateExportCompanyTriggerLabel();
+        renderExportCompanyFilterDropdown($('exportCompanyFilterSearch')?.value || '');
 
-        const comp = $('companyFilter')?.value;
-        const sika = $('sikaFilter')?.value;
-        const startVal = $('startDateFilter')?.value;
-        const endVal = $('endDateFilter')?.value;
-        const searchVal = $('searchInput')?.value?.trim();
-
-        if (comp) params.set('company', comp);
-        if (sika) params.set('sika', sika);
-        if (currentMode !== 'today' || hasManualDateFilter) {
-            if (startVal) params.set('start_date', startVal);
-            if (endVal) params.set('end_date', endVal);
+        const sikaSel = $('exportSikaFilter');
+        if (sikaSel) {
+            sikaSel.value = $('sikaFilter')?.value || '';
         }
-        if (searchVal) params.set('search', searchVal);
 
-        window.location.href = '{{ route('daily-work.export') }}?' + params.toString();
+        // Kosongkan tanggal secara default agar pengguna dapat langsung mengekspor seluruh riwayat atau mengisi rentang tanggal
+        if ($('exportStartDate')) $('exportStartDate').value = '';
+        if ($('exportEndDate')) $('exportEndDate').value = '';
+
+        const modalEl = $('modalExportDailyWorkPdf');
+        if (modalEl) {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+    }
+
+    function updateExportCompanyTriggerLabel() {
+        const labelEl = $('exportCompanyTriggerLabel');
+        if (!labelEl) return;
+        if (exportCompanySet.size === 0) {
+            labelEl.textContent = 'Semua Perusahaan';
+        } else if (exportCompanySet.size === 1) {
+            labelEl.textContent = Array.from(exportCompanySet)[0];
+        } else {
+            labelEl.textContent = `${exportCompanySet.size} Perusahaan Terpilih`;
+        }
+    }
+
+    function resetExportCompanyFilter() {
+        exportCompanySet.clear();
+        if ($('exportCompanyFilterSearch')) $('exportCompanyFilterSearch').value = '';
+        updateExportCompanyTriggerLabel();
+        renderExportCompanyFilterDropdown('');
+    }
+
+    function closeExportCompanyDropdown() {
+        const triggerEl = $('exportCompanyTrigger');
+        if (triggerEl) {
+            const inst = bootstrap.Dropdown.getOrCreateInstance(triggerEl);
+            inst.hide();
+        }
+    }
+
+    function toggleExportAll(checked) {
+        exportCompanySet.clear();
+        updateExportCompanyTriggerLabel();
+        renderExportCompanyFilterDropdown($('exportCompanyFilterSearch')?.value || '');
+    }
+
+    function toggleExportCompanyItem(name, checked) {
+        if (checked) {
+            exportCompanySet.add(name);
+        } else {
+            exportCompanySet.delete(name);
+        }
+        updateExportCompanyTriggerLabel();
+        renderExportCompanyFilterDropdown($('exportCompanyFilterSearch')?.value || '');
+    }
+
+    function toggleExportParent(parentName, checked, subconNames) {
+        if (checked) {
+            exportCompanySet.add(parentName);
+            (subconNames || []).forEach(s => exportCompanySet.add(s));
+        } else {
+            exportCompanySet.delete(parentName);
+            (subconNames || []).forEach(s => exportCompanySet.delete(s));
+        }
+        updateExportCompanyTriggerLabel();
+        renderExportCompanyFilterDropdown($('exportCompanyFilterSearch')?.value || '');
+    }
+
+    function toggleExportSubcon(e, mainName) {
+        e.stopPropagation();
+        exportSubconExpanded[mainName] = !exportSubconExpanded[mainName];
+        renderExportCompanyFilterDropdown($('exportCompanyFilterSearch')?.value || '');
+    }
+
+    function renderExportCompanyFilterDropdown(searchTerm = '') {
+        const container = $('exportCompanyFilterListContainer');
+        if (!container) return;
+
+        const q = (searchTerm || '').trim().toLowerCase();
+        const hierarchy = getCompanyHierarchy(true);
+
+        if (q) {
+            const matched = hierarchy.allList.filter(c => {
+                const nameMatches = (c.name || '').toLowerCase().includes(q);
+                const parentMatches = (c.parent_name && c.parent_name.toLowerCase().includes(q)) ||
+                                      (c.parent_short_name && c.parent_short_name.toLowerCase().includes(q));
+                return nameMatches || parentMatches;
+            });
+
+            if (matched.length === 0) {
+                container.innerHTML = '<div class="p-3 text-center text-muted" style="font-size:12px;">Perusahaan tidak ditemukan.</div>';
+                return;
+            }
+
+            container.innerHTML = matched.map((c, i) => {
+                const isChecked = exportCompanySet.has(c.name);
+                const safeName = escapeHtml(c.name);
+                const jsName = safeName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                const inputId = `export_search_item_${i}`;
+                return `
+                    <div class="company-tree-node d-flex align-items-center justify-content-between py-1.5 px-2 rounded mb-0.5 ${isChecked ? 'bg-teal-subtle text-teal fw-semibold' : ''}" style="cursor:pointer;" onclick="toggleExportCompanyItem('${jsName}', !exportCompanySet.has('${jsName}'))">
+                        <div class="d-flex align-items-center gap-2 text-truncate flex-grow-1">
+                            <input class="form-check-input mt-0 flex-shrink-0" type="checkbox" id="${inputId}" value="${safeName}" ${isChecked ? 'checked' : ''} style="cursor:pointer;" onclick="event.stopPropagation(); toggleExportCompanyItem('${jsName}', this.checked)">
+                            <span class="text-truncate" style="font-size:12px; cursor:pointer;">${safeName}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            return;
+        }
+
+        let html = '';
+        const isAllSelected = exportCompanySet.size === 0;
+        html += `
+            <div class="form-check py-1.5 px-2 mb-1 pb-2 border-bottom d-flex align-items-center" style="cursor:pointer;" onclick="toggleExportAll(true)">
+                <input class="form-check-input mt-0 me-2 flex-shrink-0" type="checkbox" id="exportCompanyAll" ${isAllSelected ? 'checked' : ''} style="cursor:pointer;" onclick="event.stopPropagation(); toggleExportAll(this.checked)">
+                <label class="form-check-label fw-bold text-dark mb-0" for="exportCompanyAll" style="font-size:12px; cursor:pointer;" onclick="event.stopPropagation();">
+                    Semua Perusahaan
+                </label>
+            </div>
+        `;
+
+        hierarchy.mainNodes.forEach((main, idx) => {
+            const hasSubcons = main.subcons && main.subcons.length > 0;
+            const subconNames = hasSubcons ? main.subcons.map(s => s.name) : [];
+            const parentChecked = exportCompanySet.has(main.name);
+            const checkedSubCount = subconNames.filter(s => exportCompanySet.has(s)).length;
+            const allChecked = parentChecked && (!hasSubcons || checkedSubCount === subconNames.length);
+            const someChecked = parentChecked || checkedSubCount > 0;
+            const isIndeterminate = !allChecked && someChecked;
+
+            const isOpen = !!exportSubconExpanded[main.name];
+            const safeMainName = escapeHtml(main.name);
+            const jsMainName = safeMainName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const subconJson = JSON.stringify(subconNames).replace(/"/g, '&quot;');
+
+            html += `
+                <div class="company-tree-node d-flex align-items-center justify-content-between py-1.5 px-2 rounded mb-0.5 ${hasSubcons ? '' : (allChecked ? 'bg-teal-subtle text-teal fw-semibold' : '')}" style="cursor:pointer;" onclick="${hasSubcons ? `toggleExportParent('${jsMainName}', ${allChecked ? 'false' : 'true'}, ${subconJson})` : `toggleExportCompanyItem('${jsMainName}', !exportCompanySet.has('${jsMainName}'))`}">
+                    <div class="d-flex align-items-center gap-2 flex-grow-1 text-truncate">
+                        <input class="form-check-input mt-0 flex-shrink-0" type="checkbox" data-indeterminate="${isIndeterminate ? 'true' : 'false'}" ${allChecked ? 'checked' : ''} style="cursor:pointer;" onclick="event.stopPropagation(); ${hasSubcons ? `toggleExportParent('${jsMainName}', this.checked, ${subconJson})` : `toggleExportCompanyItem('${jsMainName}', this.checked)`}">
+                        <span class="text-truncate fw-semibold text-dark" style="font-size:12px; cursor:pointer;">${safeMainName}</span>
+                    </div>
+                    ${hasSubcons ? `
+                    <button type="button" class="btn-tree-chevron" onclick="toggleExportSubcon(event, '${jsMainName}')" title="${isOpen ? 'Tutup subcon' : 'Buka subcon'}">
+                        <i class="bi bi-chevron-${isOpen ? 'down' : 'right'}"></i>
+                    </button>
+                    ` : ''}
+                </div>
+            `;
+
+            if (hasSubcons && isOpen) {
+                html += '<div class="company-subcon-branch ms-4 ps-2 border-start mb-1">';
+                main.subcons.forEach((sub, sIdx) => {
+                    const isSubChecked = exportCompanySet.has(sub.name);
+                    const safeSubName = escapeHtml(sub.name);
+                    const jsSubName = safeSubName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                    html += `
+                        <div class="company-tree-node d-flex align-items-center justify-content-between py-1.5 px-2 rounded mb-0.5 ${isSubChecked ? 'bg-teal-subtle text-teal fw-semibold' : ''}" style="cursor:pointer;" onclick="toggleExportCompanyItem('${jsSubName}', !exportCompanySet.has('${jsSubName}'))">
+                            <div class="d-flex align-items-center gap-2 text-truncate flex-grow-1">
+                                <input class="form-check-input mt-0 flex-shrink-0" type="checkbox" value="${safeSubName}" ${isSubChecked ? 'checked' : ''} style="cursor:pointer;" onclick="event.stopPropagation(); toggleExportCompanyItem('${jsSubName}', this.checked)">
+                                <span class="text-truncate" style="font-size:12px; cursor:pointer;">${safeSubName}</span>
+                            </div>
+                        </div>
+                    `;
+                });
+                html += '</div>';
+            }
+        });
+
+        if (hierarchy.independents.length > 0) {
+            if (hierarchy.mainNodes.length > 0) {
+                html += '<div class="border-top my-1"></div>';
+            }
+            hierarchy.independents.forEach((ind) => {
+                const isChecked = exportCompanySet.has(ind.name);
+                const safeName = escapeHtml(ind.name);
+                const jsName = safeName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                html += `
+                    <div class="company-tree-node d-flex align-items-center justify-content-between py-1.5 px-2 rounded mb-0.5 ${isChecked ? 'bg-teal-subtle text-teal fw-semibold' : ''}" style="cursor:pointer;" onclick="toggleExportCompanyItem('${jsName}', !exportCompanySet.has('${jsName}'))">
+                        <div class="d-flex align-items-center gap-2 text-truncate flex-grow-1">
+                            <input class="form-check-input mt-0 flex-shrink-0" type="checkbox" value="${safeName}" ${isChecked ? 'checked' : ''} style="cursor:pointer;" onclick="event.stopPropagation(); toggleExportCompanyItem('${jsName}', this.checked)">
+                            <span class="text-truncate" style="font-size:12px; cursor:pointer;">${safeName}</span>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        container.innerHTML = html;
+        container.querySelectorAll('input[data-indeterminate="true"]').forEach(el => {
+            el.indeterminate = true;
+        });
+    }
+
+    function submitDailyWorkExportPdf(isPreview = false) {
+        const startVal = $('exportStartDate')?.value || '';
+        const endVal = $('exportEndDate')?.value || '';
+
+        if ((startVal && !endVal) || (!startVal && endVal)) {
+            Swal.fire('Validasi Tanggal', 'Harap lengkapi Tanggal Mulai dan Tanggal Akhir, atau kosongkan keduanya untuk mengekspor seluruh riwayat.', 'warning');
+            return;
+        }
+        if (startVal && endVal && startVal > endVal) {
+            Swal.fire('Rentang Tidak Valid', 'Tanggal mulai tidak boleh lebih besar daripada tanggal akhir.', 'error');
+            return;
+        }
+
+        const params = new URLSearchParams();
+        params.set('date_mode', 'all');
+
+        if (exportCompanySet.size > 0) {
+            params.set('company', Array.from(exportCompanySet).join(','));
+        }
+        const sikaVal = $('exportSikaFilter')?.value || '';
+        if (sikaVal) {
+            params.set('sika', sikaVal);
+        }
+        if (startVal && endVal) {
+            params.set('start_date', startVal);
+            params.set('end_date', endVal);
+        }
+        if (isPreview) {
+            params.set('preview', '1');
+        }
+
+        const url = '{{ route('daily-work.export', [], false) }}?' + params.toString();
+        const modalEl = $('modalExportDailyWorkPdf');
+        const inst = modalEl ? bootstrap.Modal.getInstance(modalEl) : null;
+        if (inst) inst.hide();
+
+        if (isPreview) {
+            window.open(url, '_blank');
+        } else {
+            window.location.href = url;
+        }
     }
 
     // =========================================================================
@@ -3677,6 +4042,10 @@
 
         $('companyFilterSearch')?.addEventListener('input', function() {
             renderCompanyFilterDropdown(this.value);
+        });
+
+        $('exportCompanyFilterSearch')?.addEventListener('input', function() {
+            renderExportCompanyFilterDropdown(this.value);
         });
 
         $('companyFilterTrigger')?.addEventListener('show.bs.dropdown', function() {

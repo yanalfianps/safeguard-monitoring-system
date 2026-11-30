@@ -800,9 +800,9 @@
             </button>
         @endadminManagement
         @canExportPdf
-            <a href="{{ route('gas-detector.measurements.export', request()->query()) }}" id="btnExportGasPdf" class="btn-export-pdf">
+            <button type="button" id="btnExportGasPdf" class="btn-export-pdf" data-bs-toggle="modal" data-bs-target="#modalExportGasPdf">
                 <i class="bi bi-file-earmark-pdf-fill"></i> Export PDF
-            </a>
+            </button>
         @endcanExportPdf
     </x-slot:actions>
 </x-module-header>
@@ -1259,16 +1259,7 @@
         </table>
     </div>
 
-    @if($todayRecords->hasPages())
-        <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
-            <div class="small text-muted">
-                Menampilkan {{ $todayRecords->firstItem() }} sampai {{ $todayRecords->lastItem() }} dari {{ $todayRecords->total() }} data
-            </div>
-            <div>
-                {{ $todayRecords->appends(['section' => 'hari_ini'])->links() }}
-            </div>
-        </div>
-    @endif
+    {{ $todayRecords->appends(['section' => 'hari_ini'])->links('components.standard-pagination') }}
 </div>
 
 <!-- 6B. TABEL SECTION SEMUA RIWAYAT (MENGIKUTI FILTER PERIODE & WELL PAD) -->
@@ -1293,7 +1284,7 @@
         </div>
     </div>
 
-    <div id="sectionHistoryTableContent">
+    <div id="sectionHistoryTableContent" data-ajax-pagination-container="true">
         @include('gas-detector.partials.history-table-content', ['historyTableRecords' => $historyTableRecords])
     </div>
 </div>
@@ -1648,6 +1639,96 @@
         </div>
     </div>
 </div>
+
+<!-- Modal Export PDF Gas Monitoring -->
+<div class="modal fade" id="modalExportGasPdf" tabindex="-1" aria-labelledby="modalExportGasPdfLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title fw-bold mb-0" id="modalExportGasPdfLabel" style="font-size: 15px;">
+                    <i class="bi bi-file-earmark-pdf-fill me-1"></i> Export PDF Gas Monitoring
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="formExportGasPdf" method="GET" action="{{ route('gas-detector.measurements.export', [], false) }}">
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label for="exportGasPeriodType" class="form-label fw-semibold" style="font-size: 12.5px;">Periode Data</label>
+                        <select class="form-select form-select-sm" id="exportGasPeriodType" name="period_type">
+                            <option value="all" selected>Semua Periode</option>
+                            <option value="custom">Rentang Tanggal Kustom</option>
+                            <option value="monthly">Bulanan</option>
+                            <option value="yearly">Tahunan</option>
+                        </select>
+                    </div>
+
+                    <div class="row g-2 mb-3" id="exportGasCustomRangeWrap" style="display: none;">
+                        <div class="col-6">
+                            <label for="exportGasStartDate" class="form-label fw-semibold mb-1" style="font-size: 12px;">Tanggal Mulai</label>
+                            <input type="date" class="form-control form-control-sm" id="exportGasStartDate" name="start_date">
+                        </div>
+                        <div class="col-6">
+                            <label for="exportGasEndDate" class="form-label fw-semibold mb-1" style="font-size: 12px;">Tanggal Selesai</label>
+                            <input type="date" class="form-control form-control-sm" id="exportGasEndDate" name="end_date">
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mb-3" id="exportGasMonthYearWrap" style="display: none;">
+                        <div class="col-6" id="exportGasMonthCol">
+                            <label for="exportGasMonth" class="form-label fw-semibold mb-1" style="font-size: 12px;">Bulan</label>
+                            <select class="form-select form-select-sm" id="exportGasMonth" name="filter_month">
+                                @foreach(['1'=>'Januari','2'=>'Februari','3'=>'Maret','4'=>'April','5'=>'Mei','6'=>'Juni','7'=>'Juli','8'=>'Agustus','9'=>'September','10'=>'Oktober','11'=>'November','12'=>'Desember'] as $mNum => $mName)
+                                    <option value="{{ $mNum }}" {{ (int)($historyFilter['month'] ?? date('n')) === (int)$mNum ? 'selected' : '' }}>{{ $mName }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-6" id="exportGasYearCol">
+                            <label for="exportGasYear" class="form-label fw-semibold mb-1" style="font-size: 12px;">Tahun</label>
+                            <input type="number" class="form-control form-control-sm" id="exportGasYear" name="filter_year" value="{{ (int)($historyFilter['year'] ?? date('Y')) }}" min="2020" max="2099">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label fw-semibold mb-0" style="font-size: 12.5px;">Pilih Well Pad</label>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size: 11.5px;" onclick="toggleAllExportGasPads(true)">Pilih Semua</button>
+                                <span class="text-muted">|</span>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-secondary text-decoration-none" style="font-size: 11.5px;" onclick="toggleAllExportGasPads(false)">Reset</button>
+                            </div>
+                        </div>
+                        <div class="border rounded p-2 bg-light" style="max-height: 170px; overflow-y: auto;">
+                            <div class="row g-1">
+                                @foreach($activeWellPads as $pad)
+                                    <div class="col-6">
+                                        <div class="form-check">
+                                            <input class="form-check-input export-gas-pad-cb" type="checkbox" name="well_pad[]" value="{{ $pad->name }}" id="expGasPad_{{ $pad->id }}" checked>
+                                            <label class="form-check-label" for="expGasPad_{{ $pad->id }}" style="font-size: 12px;">{{ $pad->name }}</label>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="exportGasSearch" class="form-label fw-semibold mb-1" style="font-size: 12px;">Pencarian (Opsional)</label>
+                        <input type="text" class="form-control form-control-sm" id="exportGasSearch" name="search" placeholder="Cari Well Pad, petugas, atau catatan..." value="{{ request('search_today', request('search')) }}">
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-top">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="btnPreviewGasPdf">
+                        <i class="bi bi-eye me-1"></i> Preview PDF
+                    </button>
+                    <button type="submit" class="btn btn-sm btn-danger px-3">
+                        <i class="bi bi-file-earmark-pdf-fill me-1"></i> Export PDF
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 @endsection
 
 @push('scripts')
@@ -1667,6 +1748,75 @@ const defaultHistoryEndDate = "{{ $defaultHistoryFilter['end_date'] ?? ($history
 const defaultHistoryWellPad = "{{ $defaultHistoryFilter['well_pad'] ?? ($activeWellPads->first()?->name ?? '') }}";
 
 let activeSection = "{{ $activeSection ?? 'hari_ini' }}";
+
+function toggleAllExportGasPads(checked) {
+    document.querySelectorAll('.export-gas-pad-cb').forEach(cb => {
+        cb.checked = checked;
+    });
+}
+
+(function initGasPdfModal() {
+    const periodSelect = document.getElementById('exportGasPeriodType');
+    const customWrap = document.getElementById('exportGasCustomRangeWrap');
+    const monthYearWrap = document.getElementById('exportGasMonthYearWrap');
+    const monthCol = document.getElementById('exportGasMonthCol');
+    const startInput = document.getElementById('exportGasStartDate');
+    const endInput = document.getElementById('exportGasEndDate');
+    const form = document.getElementById('formExportGasPdf');
+    const previewBtn = document.getElementById('btnPreviewGasPdf');
+
+    function syncPeriodVisibility() {
+        if (!periodSelect) return;
+        const val = periodSelect.value;
+        if (customWrap) customWrap.style.display = (val === 'custom') ? '' : 'none';
+        if (monthYearWrap) monthYearWrap.style.display = (val === 'monthly' || val === 'yearly') ? '' : 'none';
+        if (monthCol) monthCol.style.display = (val === 'monthly') ? '' : 'none';
+        if (val !== 'custom') {
+            if (startInput) startInput.value = '';
+            if (endInput) endInput.value = '';
+        }
+    }
+
+    function validateGasExportForm() {
+        const checkedPads = document.querySelectorAll('.export-gas-pad-cb:checked').length;
+        if (checkedPads === 0) {
+            Swal.fire({ icon: 'warning', title: 'Pilihan Belum Lengkap', text: 'Pilih minimal satu Well Pad untuk diekspor.' });
+            return false;
+        }
+        if (periodSelect && periodSelect.value === 'custom') {
+            const s = (startInput?.value || '').trim();
+            const e = (endInput?.value || '').trim();
+            if (!s || !e) {
+                Swal.fire({ icon: 'warning', title: 'Rentang Tanggal Tidak Lengkap', text: 'Isi Tanggal Mulai dan Tanggal Selesai.' });
+                return false;
+            }
+            if (s > e) {
+                Swal.fire({ icon: 'warning', title: 'Rentang Tanggal Tidak Valid', text: 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.' });
+                return false;
+            }
+        }
+        return true;
+    }
+
+    periodSelect?.addEventListener('change', syncPeriodVisibility);
+    syncPeriodVisibility();
+
+    form?.addEventListener('submit', function(e) {
+        if (!validateGasExportForm()) {
+            e.preventDefault();
+            return;
+        }
+        const modalEl = document.getElementById('modalExportGasPdf');
+        if (modalEl) bootstrap.Modal.getInstance(modalEl)?.hide();
+    });
+
+    previewBtn?.addEventListener('click', function() {
+        if (!validateGasExportForm() || !form) return;
+        const params = new URLSearchParams(new FormData(form));
+        params.set('preview', '1');
+        window.open("{{ route('gas-detector.measurements.export', [], false) }}?" + params.toString(), '_blank', 'noopener');
+    });
+})();
 let activeParamKey = 'co';
 let gasBarChart = null;
 let wellPadsCache = [];
@@ -1739,7 +1889,7 @@ function toggleHistoryPeriodMode(mode) {
 }
 
 // Terapkan Filter Grafik Semua Riwayat via AJAX tanpa mengubah 5 kartu & tabel
-async function applyHistoryChartFilter(event) {
+async function applyHistoryChartFilter(event, targetPage = 1) {
     if (event) event.preventDefault();
 
     const periodType = document.getElementById('filterHistoryPeriodType')?.value || 'monthly';
@@ -1774,6 +1924,9 @@ async function applyHistoryChartFilter(event) {
     });
     if (searchHistory !== '') {
         params.set('search_history', searchHistory);
+    }
+    if (targetPage && targetPage > 1) {
+        params.set('history_page', String(targetPage));
     }
 
     const btn = document.getElementById('btnApplyHistoryFilter');
@@ -2735,6 +2888,9 @@ document.addEventListener('DOMContentLoaded', function () {
     if (periodTypeSelect) {
         toggleHistoryPeriodMode(periodTypeSelect.value);
     }
+    document.getElementById('sectionHistoryTableContent')?.addEventListener('standard-pagination:navigate', function (e) {
+        applyHistoryChartFilter(null, e.detail?.page || 1);
+    });
 });
 </script>
 @endpush

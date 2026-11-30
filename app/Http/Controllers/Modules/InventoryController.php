@@ -228,8 +228,7 @@ class InventoryController extends Controller
         }
 
         $items = $itemsQuery->orderBy('nama_barang', 'asc')
-            ->paginate(15, ['*'], 'items_page')
-            ->withQueryString();
+            ->paginateStandard(10, 'items_page');
 
         // 3. Query Tab 2: Riwayat Transaksi (Requirements D.12 - D.14)
         $trxQuery = InventoryTransaction::with('inventory');
@@ -284,8 +283,7 @@ class InventoryController extends Controller
 
         $transactions = $trxQuery->orderBy('tanggal', 'desc')
             ->orderBy('created_at', 'desc')
-            ->paginate(15, ['*'], 'trx_page')
-            ->withQueryString();
+            ->paginateStandard(10, 'trx_page');
 
         // 4. Query Tab 3: Barang Terpinjam (Requirements F.18, F.19, F.20)
         // Tabel Barang Terpinjam menampilkan peminjaman yang masih memiliki barang belum dikembalikan seluruhnya,
@@ -355,8 +353,7 @@ class InventoryController extends Controller
 
         $borrowings = $borrowQuery->orderBy('borrow_date', 'desc')
             ->orderBy('id', 'desc')
-            ->paginate(15, ['*'], 'borrow_page')
-            ->withQueryString();
+            ->paginateStandard(10, 'borrow_page');
 
         // 5. Query Tab 4: History Peminjaman (Requirements G.28 - G.31)
         // Hanya menampilkan transaksi peminjaman yang sudah selesai sepenuhnya (remaining_quantity == 0)
@@ -406,8 +403,7 @@ class InventoryController extends Controller
 
         $borrowHistories = $borrowHistoryQuery->orderBy('actual_return_date', 'desc')
             ->orderBy('id', 'desc')
-            ->paginate(15, ['*'], 'history_borrow_page')
-            ->withQueryString();
+            ->paginateStandard(10, 'history_borrow_page');
 
         // Daftar Kategori, Satuan, Lokasi, PIC, dan Departemen untuk Dropdown Filter
         $kategoriList = InventoryCategory::getActiveNames();

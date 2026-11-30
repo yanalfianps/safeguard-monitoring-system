@@ -868,9 +868,9 @@
         @endadminManagement
         <!-- Tombol Export PDF -->
         @canExportPdf
-            <a href="{{ route('incident.export', request()->query()) }}" class="btn-action-outline text-decoration-none">
+            <button type="button" id="btnExportIncidentPdf" class="btn-action-outline" data-bs-toggle="modal" data-bs-target="#modalExportIncidentPdf">
                 <i class="bi bi-file-earmark-pdf-fill text-danger"></i> Export PDF
-            </a>
+            </button>
         @endcanExportPdf
     </x-slot:actions>
 </x-module-header>
@@ -1358,7 +1358,7 @@
     </div>
 
     <div class="p-3 border-top">
-        {{ $incidents->links('pagination::bootstrap-5') }}
+        {{ $incidents->links('components.standard-pagination') }}
     </div>
 </div>
 
@@ -1963,11 +1963,137 @@
         </div>
     </div>
 </div>
+
+<!-- MODAL EXPORT PDF INCIDENT -->
+<div class="modal fade" id="modalExportIncidentPdf" tabindex="-1" aria-labelledby="modalExportIncidentPdfLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title fw-bold mb-0" id="modalExportIncidentPdfLabel" style="font-size: 15px;">
+                    <i class="bi bi-file-earmark-pdf-fill me-1"></i> Export PDF Incident
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="formExportIncidentPdf" method="GET" action="{{ route('incident.export', [], false) }}">
+                @if(request('search'))
+                    <input type="hidden" name="search" value="{{ request('search') }}">
+                @endif
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="exportIncidentKategoriUmum" class="form-label small fw-bold mb-1 text-secondary">Tag Umum</label>
+                            <select name="kategori_umum" id="exportIncidentKategoriUmum" class="form-select form-select-sm">
+                                <option value="">Semua Tag Umum</option>
+                                @foreach($kategoriUmumList as $ku)
+                                    <option value="{{ $ku }}" {{ request('kategori_umum') === $ku ? 'selected' : '' }}>{{ $ku }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="exportIncidentKategoriEbtke" class="form-label small fw-bold mb-1 text-secondary">Tag EBTKE</label>
+                            <select name="kategori_ebtke" id="exportIncidentKategoriEbtke" class="form-select form-select-sm">
+                                <option value="">Semua Tag EBTKE</option>
+                                @foreach($kategoriEbtkeList as $ke)
+                                    <option value="{{ $ke }}" {{ request('kategori_ebtke') === $ke ? 'selected' : '' }}>{{ $ke }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="exportIncidentArea" class="form-label small fw-bold mb-1 text-secondary">Klasifikasi Area</label>
+                            <select name="klasifikasi_area" id="exportIncidentArea" class="form-select form-select-sm">
+                                <option value="">Semua Area</option>
+                                @foreach($areaList as $area)
+                                    <option value="{{ $area }}" {{ request('klasifikasi_area') === $area ? 'selected' : '' }}>{{ $area }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="exportIncidentStatus" class="form-label small fw-bold mb-1 text-secondary">Status Laporan</label>
+                            <select name="status_laporan" id="exportIncidentStatus" class="form-select form-select-sm">
+                                <option value="">Semua Status</option>
+                                <option value="Preliminary" {{ request('status_laporan') === 'Preliminary' ? 'selected' : '' }}>Preliminary</option>
+                                <option value="Final" {{ request('status_laporan') === 'Final' ? 'selected' : '' }}>Final</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold mb-1 text-secondary">Rentang Tanggal (Opsional)</label>
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    <input type="date" name="start_date" id="exportIncidentStartDate" value="{{ request('start_date') }}" class="form-control form-control-sm" title="Tanggal Mulai">
+                                    <div class="form-text" style="font-size: 11px;">Tanggal Mulai</div>
+                                </div>
+                                <div class="col-6">
+                                    <input type="date" name="end_date" id="exportIncidentEndDate" value="{{ request('end_date') }}" class="form-control form-control-sm" title="Tanggal Selesai">
+                                    <div class="form-text" style="font-size: 11px;">Tanggal Selesai</div>
+                                </div>
+                            </div>
+                            <div class="form-text mt-1" style="font-size: 11px;">Kosongkan kedua tanggal untuk mengekspor seluruh riwayat sesuai filter lainnya.</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-top">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="btnPreviewIncidentPdf">
+                        <i class="bi bi-eye me-1"></i> Preview PDF
+                    </button>
+                    <button type="submit" class="btn btn-sm btn-danger px-3">
+                        <i class="bi bi-file-earmark-pdf-fill me-1"></i> Export PDF
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 @endsection
 
 @push('scripts')
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 <script>
+    (function initIncidentExportModal() {
+        const form = document.getElementById('formExportIncidentPdf');
+        const previewBtn = document.getElementById('btnPreviewIncidentPdf');
+        const startInput = document.getElementById('exportIncidentStartDate');
+        const endInput = document.getElementById('exportIncidentEndDate');
+
+        function validateIncidentExportDates() {
+            const s = (startInput?.value || '').trim();
+            const e = (endInput?.value || '').trim();
+            if ((s && !e) || (!s && e)) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Rentang Tanggal Tidak Lengkap',
+                    text: 'Isi kedua tanggal (Tanggal Mulai dan Tanggal Selesai) atau kosongkan keduanya.'
+                });
+                return false;
+            }
+            if (s && e && s > e) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Rentang Tanggal Tidak Valid',
+                    text: 'Tanggal mulai tidak boleh lebih besar dari tanggal selesai.'
+                });
+                return false;
+            }
+            return true;
+        }
+
+        form?.addEventListener('submit', function(e) {
+            if (!validateIncidentExportDates()) {
+                e.preventDefault();
+                return;
+            }
+            const modalEl = document.getElementById('modalExportIncidentPdf');
+            if (modalEl) bootstrap.Modal.getInstance(modalEl)?.hide();
+        });
+
+        previewBtn?.addEventListener('click', function() {
+            if (!validateIncidentExportDates() || !form) return;
+            const params = new URLSearchParams(new FormData(form));
+            params.set('preview', '1');
+            window.open("{{ route('incident.export', [], false) }}?" + params.toString(), '_blank', 'noopener');
+        });
+    })();
+
     // Sinkronisasi otomatis kolom Hari Kejadian (Read-Only) dari input Tanggal & Waktu Kejadian
     function syncHariFromDate(input, targetSelectId) {
         if (!input || !input.value) return;

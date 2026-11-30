@@ -307,7 +307,7 @@ class EnvironmentController extends Controller
             ->orderByDesc('entry_date')
             ->orderByDesc('id');
 
-        $records = $query->paginate(15)->withQueryString();
+        $records = $query->paginateStandard(10);
 
         // Master Data untuk Dropdown Input Baru (Hanya Satuan Aktif yang dipetakan ke LB3)
         $units = EnvironmentMaster::active()->byCategory('unit')->forSubmodule('lb3')->get();
@@ -529,7 +529,7 @@ class EnvironmentController extends Controller
             ->orderByDesc('entry_date')
             ->orderByDesc('id');
 
-        $records = $query->paginate(15)->withQueryString();
+        $records = $query->paginateStandard(10);
 
         // Master Data untuk Dropdown Input Baru (Hanya Satuan Aktif yang dipetakan ke Non-LB3)
         $units = EnvironmentMaster::active()->byCategory('unit')->forSubmodule('non_lb3')->get();
@@ -765,7 +765,7 @@ class EnvironmentController extends Controller
             ->orderByDesc('sampling_date')
             ->orderByDesc('id');
 
-        $records = $query->paginate(15)->withQueryString();
+        $records = $query->paginateStandard(10);
 
         $parameters = EnvironmentMaster::active()->byCategory('rkl_rpl_parameter')->get();
         $locations = EnvironmentMaster::active()->byCategory('rkl_rpl_location')->get();
@@ -1039,7 +1039,7 @@ class EnvironmentController extends Controller
             ->orderByRaw('COALESCE(inspection_date, sampling_date, created_at) DESC')
             ->orderByDesc('id');
 
-        $records = $query->paginate(15)->withQueryString();
+        $records = $query->paginateStandard(10);
 
         // Master Data dropdown options
         $inspectionTypes = EnvironmentMaster::active()->byCategory('inspection_type')->orderBy('order_index')->get();
@@ -1680,7 +1680,7 @@ class EnvironmentController extends Controller
             ->orderByDesc('recording_date')
             ->orderByDesc('id');
 
-        $records = $query->paginate(15)->withQueryString();
+        $records = $query->paginateStandard(10);
 
         $locations = EnvironmentMaster::active()->byCategory('ews_location')->get();
         $allLocations = EnvironmentMaster::byCategory('ews_location')->get();
@@ -1877,7 +1877,7 @@ class EnvironmentController extends Controller
             ->orderByDesc('recording_time')
             ->orderByDesc('id');
 
-        $records = $query->paginate(15)->withQueryString();
+        $records = $query->paginateStandard(10);
 
         $locationMasters = EnvironmentMaster::active()->byCategory('inspection_location')->orderBy('order_index')->get();
         if ($locationMasters->isEmpty()) {
@@ -2092,7 +2092,7 @@ class EnvironmentController extends Controller
             ->orderBy('order_index')
             ->orderBy('name');
 
-        $masters = $query->paginate(20)->withQueryString();
+        $masters = $query->paginateStandard(10);
 
         return view('data.environment.master.index', compact('masters', 'selectedCategory', 'categoryLabels', 'allCategoryLabels', 'unitSubmoduleOptions'));
     }

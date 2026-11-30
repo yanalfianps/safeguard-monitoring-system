@@ -133,8 +133,7 @@ class GasDetectorController extends Controller
 
         $todayRecords = $todayTableQuery
             ->orderBy('id', 'desc')
-            ->paginate(15, ['*'], 'today_page')
-            ->withQueryString();
+            ->paginateStandard(10, 'today_page');
 
         // 4. SECTION SEMUA RIWAYAT (Tabel & Grafik menggunakan filter periode + Well Pad yang sama)
         $defaultHistoryFilter = $this->resolveDefaultHistoryFilter($activeWellPads, $todayStr);
@@ -146,7 +145,7 @@ class GasDetectorController extends Controller
 
         $searchHistory = trim((string) $request->input('search_history', ''));
         $historyTableRecords = $this->buildHistoryTableQuery($historyFilter, $searchHistory)
-            ->paginate(15, ['*'], 'history_page')
+            ->paginateStandard(10, 'history_page')
             ->withPath(route('gas-detector.index', [], false))
             ->appends([
                 'section' => 'semua_riwayat',
@@ -404,7 +403,7 @@ class GasDetectorController extends Controller
 
         $searchHistory = trim((string) $request->input('search_history', ''));
         $historyTableRecords = $this->buildHistoryTableQuery($historyFilter, $searchHistory)
-            ->paginate(15, ['*'], 'history_page')
+            ->paginateStandard(10, 'history_page')
             ->withPath(route('gas-detector.index', [], false))
             ->appends([
                 'section' => 'semua_riwayat',
@@ -2134,11 +2133,27 @@ class GasDetectorController extends Controller
      */
     public function exportMeasurements(Request $request): Response
     {
+        $request->validate([
+            'start_date' => ['nullable', 'date', 'required_with:end_date'],
+            'end_date' => ['nullable', 'date', 'required_with:start_date', 'after_or_equal:start_date'],
+        ], [
+            'start_date.required_with' => 'Tanggal mulai wajib diisi jika tanggal selesai dipilih.',
+            'end_date.required_with' => 'Tanggal selesai wajib diisi jika tanggal mulai dipilih.',
+            'end_date.after_or_equal' => 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.',
+        ]);
+
+        if ($request->input('period_type') === 'custom' && (!$request->filled('start_date') || !$request->filled('end_date'))) {
+            $request->validate([
+                'start_date' => ['required', 'date'],
+                'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+            ]);
+        }
+
         $periodResolved = $this->resolvePeriodFilter($request);
         $periodType = $periodResolved['period_type'];
         $startDate = $periodResolved['start_date'];
         $endDate = $periodResolved['end_date'];
-        $periodLabel = $periodResolved['formatted_label'];
+        $periodLabel = $periodType === 'all' ? 'Semua Periode' : $periodResolved['formatted_label'];
 
         $rawWellPad = $request->input('well_pad', 'all');
         if (is_array($rawWellPad)) {
@@ -2170,21 +2185,40 @@ class GasDetectorController extends Controller
             ->orderBy('id', 'desc')
             ->get();
 
+        $totalRecords = $records->count();
+        $sesuaiCount = $records->where('overall_status', 'Sesuai')->count();
+        $tidakSesuaiCount = $records->where('overall_status', 'Tidak Sesuai')->count();
+        $wellPadCount = $records->pluck('well_pad')->filter()->unique()->count();
+
+        $filterParts = [
+            'Well Pad: ' . $wellPadLabel,
+            'Parameter: ' . ($parameterFilter === 'all' ? 'Semua (CO, O₂, H₂S, LEL, Pressure)' : strtoupper($parameterFilter)),
+        ];
+        if ($searchQuery !== '') {
+            $filterParts[] = 'Pencarian: "' . $searchQuery . '"';
+        }
+
         $pdf = Pdf::loadView('exports.gas-monitoring-pdf', [
             'reportTitle' => 'LAPORAN PEMANTAUAN GAS WELL PAD (GAS MONITORING)',
             'moduleName' => 'Gas Monitoring',
-            'filterInfo' => [
-                'Periode' => $periodLabel,
-                'Well Pad' => $wellPadLabel,
-                'Parameter' => $parameterFilter === 'all' ? 'Semua Parameter (CO, O₂, H₂S, LEL, Pressure)' : strtoupper($parameterFilter),
-                'Total Rekord' => $records->count() . ' Pengukuran',
-            ],
+            'periodLabel' => $periodLabel,
+            'filterSummary' => implode(' | ', $filterParts),
+            'totalRecords' => $totalRecords,
+            'sesuaiCount' => $sesuaiCount,
+            'tidakSesuaiCount' => $tidakSesuaiCount,
+            'wellPadCount' => $wellPadCount,
             'records' => $records,
             'userName' => Auth::user()->name ?? 'Administrator',
             'generatedAt' => now()->setTimezone('Asia/Jakarta')->translatedFormat('d F Y, H:i:s'),
         ])->setPaper('a4', 'landscape');
 
-        return $pdf->download('Laporan-Gas-Monitoring-' . $startDate . '-sd-' . $endDate . '-' . now()->format('His') . '.pdf');
+        $filename = 'Laporan-Gas-Monitoring-' . $startDate . '-sd-' . $endDate . '-' . now()->format('His') . '.pdf';
+
+        if ($request->boolean('preview')) {
+            return $pdf->stream($filename);
+        }
+
+        return $pdf->download($filename);
     }
 
     /**

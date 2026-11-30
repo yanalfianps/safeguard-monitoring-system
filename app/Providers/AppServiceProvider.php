@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Gate;
@@ -25,6 +27,20 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Paginator::useBootstrapFive();
+        Paginator::defaultView('components.standard-pagination');
+
+        $paginateStandardMacro = function (int $perPage = 10, string $pageName = 'page', ?int $page = null) {
+            /** @var EloquentBuilder|QueryBuilder $this */
+            $paginator = $this->paginate($perPage, ['*'], $pageName, $page);
+            if ($paginator->lastPage() > 0 && $paginator->currentPage() > $paginator->lastPage()) {
+                $paginator = $this->paginate($perPage, ['*'], $pageName, $paginator->lastPage());
+            }
+
+            return $paginator->withQueryString();
+        };
+
+        EloquentBuilder::macro('paginateStandard', $paginateStandardMacro);
+        QueryBuilder::macro('paginateStandard', $paginateStandardMacro);
 
         View::share('branding', config('branding'));
 

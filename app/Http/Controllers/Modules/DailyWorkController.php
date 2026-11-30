@@ -843,40 +843,52 @@ class DailyWorkController extends Controller
     /**
      * Export data pekerjaan harian ke PDF sesuai mode tampilan ('today' atau 'all') dan filter aktif.
      */
-    public function export(Request $request): Response
+    public function export(Request $request): Response|JsonResponse|RedirectResponse
     {
         $this->authorizeExportPdf($request);
 
         $today = Carbon::now('Asia/Jakarta')->toDateString();
-        $dateMode = $request->input('date_mode', 'today');
+        $dateMode = strtolower(trim((string) $request->input('date_mode', 'all')));
         $selectedDate = $request->input('date');
-
-        $query = $this->buildFilteredQuery($request, $today);
 
         $startDate = $request->filled('start_date') ? trim((string) $request->input('start_date')) : null;
         $endDate = $request->filled('end_date') ? trim((string) $request->input('end_date')) : null;
+
+        // Validasi: jika salah satu tanggal diisi tanpa pasangannya, atau tanggal mulai > tanggal akhir
+        if (($startDate && !$endDate) || (!$startDate && $endDate)) {
+            $msg = 'Harap lengkapi Tanggal Mulai dan Tanggal Akhir, atau kosongkan keduanya untuk mengekspor seluruh riwayat.';
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return redirect()->route('daily-work.index')->with('error', $msg);
+        }
+        if ($startDate && $endDate && $startDate > $endDate) {
+            $msg = 'Tanggal mulai tidak boleh lebih besar daripada tanggal akhir.';
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return redirect()->route('daily-work.index')->with('error', $msg);
+        }
+
         if (!$startDate && !$endDate && $selectedDate) {
             $startDate = $selectedDate;
             $endDate = $selectedDate;
         }
-        if ($startDate && $endDate && $startDate > $endDate) {
-            $tmp = $startDate;
-            $startDate = $endDate;
-            $endDate = $tmp;
-        }
+
+        // Pastikan buildFilteredQuery memakai date_mode yang sesuai
+        $request->merge(['date_mode' => $dateMode]);
+        $query = $this->buildFilteredQuery($request, $today);
 
         if ($dateMode === 'today') {
             $targetDate = $startDate ?: ($selectedDate ?: $today);
             $records = $query->orderedForToday($targetDate)->get();
             $formattedDate = Carbon::parse($targetDate)->locale('id')->isoFormat('D MMMM Y');
-            $reportTitle = ($targetDate === $today && (!$endDate || $endDate === $today))
-                ? 'LAPORAN DAILY WORK HARI INI'
-                : 'LAPORAN DAILY WORK HARIAN';
+            $reportTitle = 'LAPORAN DAILY WORK';
 
             if ($startDate && $endDate && $startDate !== $endDate) {
                 $startFmt = Carbon::parse($startDate)->locale('id')->isoFormat('D MMMM Y');
                 $endFmt = Carbon::parse($endDate)->locale('id')->isoFormat('D MMMM Y');
-                $filterPeriod = "Hari Ini ({$startFmt} s/d {$endFmt})";
+                $filterPeriod = "{$startFmt} s/d {$endFmt}";
             } else {
                 $filterPeriod = ($targetDate === $today)
                     ? "Hari Ini ({$formattedDate})"
@@ -885,32 +897,20 @@ class DailyWorkController extends Controller
             $fileName = 'Laporan_Daily_Work_Harian_' . str_replace('-', '', $targetDate) . '_' . date('His') . '.pdf';
         } else {
             $records = $query->orderedForDailyWork()->get();
-            $reportTitle = 'LAPORAN RIWAYAT DAILY WORK';
+            $reportTitle = 'LAPORAN DAILY WORK';
             if ($startDate && $endDate) {
                 $startFmt = Carbon::parse($startDate)->locale('id')->isoFormat('D MMMM Y');
                 $endFmt = Carbon::parse($endDate)->locale('id')->isoFormat('D MMMM Y');
-                $filterPeriod = "Semua Riwayat ({$startFmt} s/d {$endFmt})";
-            } elseif ($startDate) {
-                $startFmt = Carbon::parse($startDate)->locale('id')->isoFormat('D MMMM Y');
-                $filterPeriod = "Semua Riwayat (Mulai {$startFmt})";
-            } elseif ($endDate) {
-                $endFmt = Carbon::parse($endDate)->locale('id')->isoFormat('D MMMM Y');
-                $filterPeriod = "Semua Riwayat (Sampai {$endFmt})";
-            } elseif ($selectedDate) {
-                $formattedDate = Carbon::parse($selectedDate)->locale('id')->isoFormat('D MMMM Y');
-                $filterPeriod = "Semua Riwayat (Tanggal: {$formattedDate})";
+                $filterPeriod = "{$startFmt} s/d {$endFmt}";
             } else {
-                $filterPeriod = 'Semua Riwayat Pekerjaan (Seluruh Periode)';
+                $filterPeriod = 'Seluruh Riwayat';
             }
-            $fileName = 'Laporan_Daily_Work_Riwayat_' . date('Ymd_His') . '.pdf';
+            $fileName = 'Laporan_Daily_Work_' . date('Ymd_His') . '.pdf';
         }
 
-        $compInput = $request->input('companies') ?? ($request->input('company') ?? $request->input('unit'));
-        if (!empty($compInput)) {
-            $compLabel = is_array($compInput) ? implode(', ', $compInput) : $compInput;
-        } else {
-            $compLabel = 'Semua Perusahaan';
-        }
+        $compList = $this->parseFilteredCompanies($request);
+        $compLabel = !empty($compList) ? implode(', ', $compList) : 'Semua Perusahaan';
+
         $sikaLabel = ($request->filled('sika') || $request->filled('sikka'))
             ? ($request->input('sika') ?? $request->input('sikka'))
             : 'Semua SIKA';
@@ -925,10 +925,18 @@ class DailyWorkController extends Controller
             'reportTitle' => $reportTitle,
             'moduleName' => 'Daily Work (Pekerjaan Harian)',
             'filterPeriod' => $filterPeriod,
+            'companyLabel' => $compLabel,
+            'sikaLabel' => $sikaLabel,
             'filterScope' => $filterScope,
             'totalRecords' => $records->count(),
             'records' => $records,
+            'userName' => auth()->check() ? auth()->user()->name : 'Administrator',
+            'generatedAt' => now()->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d F Y, H:i'),
         ])->setPaper('a4', 'landscape');
+
+        if ($request->boolean('preview')) {
+            return $pdf->stream($fileName);
+        }
 
         return $pdf->download($fileName);
     }

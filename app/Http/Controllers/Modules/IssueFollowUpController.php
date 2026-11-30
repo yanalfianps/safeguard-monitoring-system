@@ -43,7 +43,7 @@ class IssueFollowUpController extends Controller
 
         $perPage = (int) $request->input('per_page', 10);
         $perPage = in_array($perPage, [5, 10, 15, 25, 50, 100], true) ? $perPage : 10;
-        $issues = $query->paginate($perPage)->withQueryString();
+        $issues = $query->paginateStandard($perPage);
 
         // Statistik untuk 3 kartu atas (All / Fungsi terpilih, Open, Closed)
         // Dihitung dari query tanpa filter status agar angka Open dan Closed tetap akurat saat user mengklik kartu Open/Closed
@@ -796,6 +796,15 @@ class IssueFollowUpController extends Controller
      */
     public function export(Request $request): Response
     {
+        $request->validate([
+            'start_date' => ['nullable', 'date', 'required_with:end_date'],
+            'end_date' => ['nullable', 'date', 'required_with:start_date', 'after_or_equal:start_date'],
+        ], [
+            'start_date.required_with' => 'Tanggal mulai wajib diisi jika tanggal selesai dipilih.',
+            'end_date.required_with' => 'Tanggal selesai wajib diisi jika tanggal mulai dipilih.',
+            'end_date.after_or_equal' => 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.',
+        ]);
+
         $records = $this->service->buildFilteredQuery($request)->get();
 
         $divisionLabels = [];
@@ -819,21 +828,48 @@ class IssueFollowUpController extends Controller
 
         $divisionLabel = !empty($divisionLabels) ? implode(', ', array_unique($divisionLabels)) : 'Semua Fungsi Safeguard';
 
+        $totalRecords = $records->count();
+        $closedCount = $records->filter(fn($r) => in_array(strtolower((string) $r->status), ['closed', 'close'], true))->count();
+        $openCount = $totalRecords - $closedCount;
+        $closureRate = $totalRecords > 0 ? round(($closedCount / $totalRecords) * 100, 1) : 0;
+
+        $periodLabel = 'Semua Periode';
+        if ($request->filled('start_date') && $request->filled('end_date')) {
+            $periodLabel = \Carbon\Carbon::parse($request->input('start_date'))->format('d/m/Y')
+                . ' s/d '
+                . \Carbon\Carbon::parse($request->input('end_date'))->format('d/m/Y');
+        }
+
+        $filterParts = [
+            'Fungsi: ' . $divisionLabel,
+            'Sumber: ' . ($request->filled('category') ? $request->input('category') : 'Semua'),
+            'Status: ' . ($request->filled('status') ? ucfirst((string) $request->input('status')) : 'Semua'),
+        ];
+        if ($request->filled('search')) {
+            $filterParts[] = 'Pencarian: "' . $request->input('search') . '"';
+        }
+
         $pdf = Pdf::loadView('exports.issue-follow-up-pdf', [
             'reportTitle' => 'LAPORAN TEMUAN & TINDAK LANJUT (ISSUE & FOLLOW UP)',
             'moduleName' => 'Issue & Follow Up',
-            'filterInfo' => [
-                'Fungsi Safeguard' => $divisionLabel,
-                'Sumber Temuan' => $request->input('category', 'Semua'),
-                'Status' => $request->input('status', 'Semua'),
-                'Pencarian' => $request->input('search') ?: '-',
-            ],
+            'periodLabel' => $periodLabel,
+            'filterSummary' => implode(' | ', $filterParts),
+            'totalRecords' => $totalRecords,
+            'openCount' => $openCount,
+            'closedCount' => $closedCount,
+            'closureRate' => $closureRate,
             'records' => $records,
             'userName' => auth()->user()?->name ?? 'Administrator',
             'generatedAt' => now()->translatedFormat('d F Y, H:i:s'),
         ])->setPaper('a4', 'landscape');
 
-        return $pdf->download('Laporan-Issue-FollowUp-' . now()->format('Ymd-His') . '.pdf');
+        $filename = 'Laporan-Issue-FollowUp-' . now()->format('Ymd-His') . '.pdf';
+
+        if ($request->boolean('preview')) {
+            return $pdf->stream($filename);
+        }
+
+        return $pdf->download($filename);
     }
 }
 

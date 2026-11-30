@@ -116,7 +116,7 @@ class UserController extends Controller
             $perPage = 10;
         }
 
-        $users = $query->orderBy('created_at', 'desc')->paginate($perPage)->withQueryString();
+        $users = $query->orderBy('created_at', 'desc')->paginateStandard($perPage);
 
         // Attach dynamic activity data to each user in the paginated collection
         $users->getCollection()->transform(function ($u) use ($userSessions, $onlineThreshold) {
@@ -625,7 +625,7 @@ class UserController extends Controller
         $perPage = (int) $request->input('per_page', 10);
         $perPage = in_array($perPage, [5, 10, 25, 50, 100]) ? $perPage : 10;
 
-        $logs = $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->paginate($perPage);
+        $logs = $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->paginateStandard($perPage);
 
         $totalLogs = ActivityLog::count();
         $todayLogs = ActivityLog::whereDate('created_at', Carbon::today())->count();
@@ -733,7 +733,7 @@ class UserController extends Controller
         $perPage = (int) $request->input('per_page', 10);
         $perPage = in_array($perPage, [5, 10, 25, 50, 100]) ? $perPage : 10;
 
-        $logs = $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->paginate($perPage);
+        $logs = $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->paginateStandard($perPage);
 
         $totalLogs = ActivityLog::where(function ($q) use ($user) {
             $q->where('user_id', $user->id)

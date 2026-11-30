@@ -1432,9 +1432,9 @@
             </button>
         @endadminManagement
         @canExportPdf
-            <a href="{{ route('man-hours.export', request()->query()) }}" id="btnPdfExportLink" class="btn-pdf-export" target="_blank">
+            <button type="button" id="btnPdfExportLink" class="btn-pdf-export" onclick="openExportPdfModal()">
                 <i class="bi bi-file-earmark-pdf-fill"></i> Export PDF
-            </a>
+            </button>
         @endcanExportPdf
     </div>
 </div>
@@ -1853,9 +1853,9 @@
                 </tr>
             </thead>
             <tbody id="manpowerTableBody">
-                @forelse($historyTableRows as $idx => $r)
+                @forelse($historyPaginator as $idx => $r)
                     <tr data-date="{{ $r['date'] }}">
-                        <td style="text-align: center; color: #64748b;">{{ $idx + 1 }}</td>
+                        <td style="text-align: center; color: #64748b;">{{ $historyPaginator->firstItem() + $idx }}</td>
                         <td class="fw-bold">{{ $r['date_formatted'] }}</td>
                         @foreach($tableCompanyHeaders as $compHeader)
                             <td style="text-align: center;">{{ $r['units'][$compHeader] ?? 0 }}</td>
@@ -1900,6 +1900,130 @@
                 @endforelse
             </tbody>
         </table>
+    </div>
+
+    <div id="manpowerPaginationContainer" data-ajax-pagination-container="true">
+        {!! $historyPaginator->links('components.standard-pagination') !!}
+    </div>
+</div>
+
+<!-- ===========================================================================
+     MODAL: PILIHAN PERIODE EXPORT PDF MAN HOURS & MANPOWER
+     =========================================================================== -->
+<div class="modal fade" id="modalExportManHoursPdf" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 520px;">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 12px; overflow: hidden;">
+            <div class="modal-header py-3 px-4" style="background-color: #087c68; color: #ffffff;">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-file-earmark-pdf-fill fs-5"></i>
+                    <div>
+                        <h6 class="modal-title fw-bold mb-0">Export Laporan PDF Man Hours &amp; Manpower</h6>
+                        <small style="opacity: 0.9; font-size: 11.5px;">Pilih periode laporan yang akan ditampilkan atau diunduh</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="mb-3">
+                    <label for="exportPdfPeriodType" class="form-label small fw-bold text-dark">
+                        <i class="bi bi-funnel text-success me-1"></i>Tipe Periode Laporan
+                    </label>
+                    <select id="exportPdfPeriodType" class="form-select form-select-sm" onchange="toggleExportPdfPeriodMode(this.value)">
+                        <option value="daily">Harian</option>
+                        <option value="weekly">Mingguan (Senin – Minggu)</option>
+                        <option value="monthly" selected>Bulanan</option>
+                        <option value="yearly">Tahunan</option>
+                        <option value="custom">Rentang Tanggal</option>
+                    </select>
+                </div>
+
+                <!-- 1. Harian -->
+                <div id="exportPdfMode_daily" class="export-pdf-mode d-none mb-3">
+                    <label for="exportPdfDailyDate" class="form-label small fw-bold">Pilih Tanggal <span class="text-danger">*</span></label>
+                    <input type="date" id="exportPdfDailyDate" class="form-control form-control-sm" value="{{ date('Y-m-d') }}">
+                </div>
+
+                <!-- 2. Mingguan -->
+                <div id="exportPdfMode_weekly" class="export-pdf-mode d-none mb-3">
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label for="exportPdfWeeklyDate" class="form-label small fw-bold">Tanggal Acuan <span class="text-danger">*</span></label>
+                            <input type="date" id="exportPdfWeeklyDate" class="form-control form-control-sm" value="{{ date('Y-m-d') }}" onchange="onExportPdfWeeklyDatePick(this.value)">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-bold">Rentang Minggu (Sen–Min)</label>
+                            <input type="text" id="exportPdfWeeklyDisplay" class="form-control form-control-sm bg-light fw-semibold text-success" readonly>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Bulanan -->
+                <div id="exportPdfMode_monthly" class="export-pdf-mode mb-3">
+                    <div class="row g-2">
+                        <div class="col-7">
+                            <label for="exportPdfMonth" class="form-label small fw-bold">Bulan <span class="text-danger">*</span></label>
+                            <select id="exportPdfMonth" class="form-select form-select-sm">
+                                @php
+                                    $exportMonths = [1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'];
+                                    $curM = (int) date('n');
+                                @endphp
+                                @foreach($exportMonths as $mNum => $mName)
+                                    <option value="{{ str_pad((string)$mNum, 2, '0', STR_PAD_LEFT) }}" {{ $curM === $mNum ? 'selected' : '' }}>{{ $mName }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-5">
+                            <label for="exportPdfMonthYear" class="form-label small fw-bold">Tahun <span class="text-danger">*</span></label>
+                            <select id="exportPdfMonthYear" class="form-select form-select-sm">
+                                @for($yr = (int) date('Y') + 1; $yr >= 2023; $yr--)
+                                    <option value="{{ $yr }}" {{ (int) date('Y') === $yr ? 'selected' : '' }}>{{ $yr }}</option>
+                                @endfor
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. Tahunan -->
+                <div id="exportPdfMode_yearly" class="export-pdf-mode d-none mb-3">
+                    <label for="exportPdfYear" class="form-label small fw-bold">Pilih Tahun <span class="text-danger">*</span></label>
+                    <select id="exportPdfYear" class="form-select form-select-sm">
+                        @for($yr = (int) date('Y') + 1; $yr >= 2023; $yr--)
+                            <option value="{{ $yr }}" {{ (int) date('Y') === $yr ? 'selected' : '' }}>{{ $yr }}</option>
+                        @endfor
+                    </select>
+                </div>
+
+                <!-- 5. Rentang Tanggal -->
+                <div id="exportPdfMode_custom" class="export-pdf-mode d-none mb-3">
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label for="exportPdfStartDate" class="form-label small fw-bold">Tanggal Mulai <span class="text-danger">*</span></label>
+                            <input type="date" id="exportPdfStartDate" class="form-control form-control-sm" value="{{ date('Y-m-01') }}">
+                        </div>
+                        <div class="col-6">
+                            <label for="exportPdfEndDate" class="form-label small fw-bold">Tanggal Akhir <span class="text-danger">*</span></label>
+                            <input type="date" id="exportPdfEndDate" class="form-control form-control-sm" value="{{ date('Y-m-d') }}">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-2.5 bg-light rounded border small text-muted">
+                    <i class="bi bi-info-circle text-success me-1"></i>
+                    Laporan PDF (A4 Landscape) akan memuat seluruh catatan pada periode terpilih tanpa dibatasi pagination tabel.
+                </div>
+            </div>
+            <div class="modal-footer py-2.5 px-4 bg-light border-top d-flex justify-content-between">
+                <button type="button" class="btn btn-sm btn-secondary px-3" data-bs-dismiss="modal">Batal</button>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-success px-3 fw-semibold" onclick="submitExportPdf(true)">
+                        <i class="bi bi-eye me-1"></i> Preview PDF
+                    </button>
+                    <button type="button" class="btn btn-sm btn-danger px-3 fw-semibold" onclick="submitExportPdf(false)">
+                        <i class="bi bi-download me-1"></i> Export PDF
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -2983,7 +3107,7 @@
 
         const pdfBtn = document.getElementById('btnPdfExportLink');
         if (pdfBtn) {
-            pdfBtn.href = `{{ route('man-hours.export') }}?${params.toString()}`;
+            pdfBtn.dataset.exportQuery = params.toString();
         }
 
         fetch(`${MH_BASE_URL}?${params.toString()}`, {
@@ -3055,13 +3179,67 @@
             initPieChart(currentTodayBreakdown);
             renderPieLegend(currentTodayBreakdown, currentTodayTotal);
 
-            // 5. Update Table
-            renderMainTable(data.historyTableRows || []);
+            // 5. Update Table & Pagination
+            renderMainTable(data.historyTableRows || [], Number(data.historyFirstItem || 1));
+            const pagContainer = document.getElementById('manpowerPaginationContainer');
+            if (pagContainer && typeof data.historyPaginationHtml === 'string') {
+                pagContainer.innerHTML = data.historyPaginationHtml;
+            }
         })
         .catch(err => console.error('Filter apply error:', err));
     }
 
-    function renderMainTable(rows) {
+    function applyFiltersWithPage(page = 1) {
+        const params = new URLSearchParams();
+        const periodType = document.getElementById('filterPeriodType')?.value || 'all';
+        params.append('period_type', periodType);
+
+        if (periodType === 'daily') {
+            const dVal = document.getElementById('filterDateDaily')?.value;
+            if (dVal) params.append('filter_date', dVal);
+        } else if (periodType === 'weekly') {
+            const wVal = document.getElementById('filterDateWeekly')?.value;
+            if (wVal) params.append('filter_week_date', wVal);
+        } else if (periodType === 'monthly') {
+            const mVal = document.getElementById('filterMonthVal')?.value;
+            if (mVal) params.append('filter_month', mVal);
+        } else if (periodType === 'yearly') {
+            const yVal = document.getElementById('filterYearVal')?.value;
+            if (yVal) params.append('filter_year', yVal);
+        } else if (periodType === 'custom') {
+            const start = document.getElementById('filterStartDate')?.value;
+            const end = document.getElementById('filterEndDate')?.value;
+            if (start) params.append('start_date', start);
+            if (end) params.append('end_date', end);
+        }
+
+        const searchVal = document.getElementById('tableSearchInput')?.value?.trim() || '';
+        if (searchVal) params.append('table_search', searchVal);
+
+        const allMaster = document.getElementById('checkAllCompanies');
+        if (allMaster && !allMaster.checked) {
+            document.querySelectorAll('.comp-checkbox:checked').forEach(cb => {
+                params.append('unit[]', cb.value);
+            });
+        }
+        params.append('history_page', String(page));
+
+        fetch(`{{ route('man-hours.index', [], false) }}?${params.toString()}`, {
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (!data.success) return;
+            renderMainTable(data.historyTableRows || [], Number(data.historyFirstItem || 1));
+            const pagContainer = document.getElementById('manpowerPaginationContainer');
+            if (pagContainer && typeof data.historyPaginationHtml === 'string') {
+                pagContainer.innerHTML = data.historyPaginationHtml;
+            }
+        })
+        .catch(err => console.error('Pagination error:', err));
+    }
+
+    function renderMainTable(rows, firstItem = 1) {
         const tbody = document.getElementById('manpowerTableBody');
         if (!tbody) return;
 
@@ -3087,7 +3265,7 @@
 
             return `
                 <tr data-date="${r.date}">
-                    <td style="text-align: center; color: #64748b;">${idx + 1}</td>
+                    <td style="text-align: center; color: #64748b;">${firstItem + idx}</td>
                     <td class="fw-bold">${r.date_formatted}</td>
                     ${compCells}
                     <td style="text-align: center;" class="fw-bold text-dark">${r.total_workers}</td>
@@ -3121,13 +3299,160 @@
         }).join('');
     }
 
-    // Table Search
-    document.getElementById('tableSearchInput')?.addEventListener('input', function (e) {
-        const q = (e.target.value || '').toLowerCase().trim();
-        document.querySelectorAll('#manpowerTableBody tr').forEach(row => {
-            row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
-        });
+    // Table Search (kembali ke halaman 1 via server-side pagination saat kata pencarian berubah)
+    let manhourSearchTimer = null;
+    document.getElementById('tableSearchInput')?.addEventListener('input', function () {
+        clearTimeout(manhourSearchTimer);
+        manhourSearchTimer = setTimeout(() => {
+            applyFiltersWithPage(1);
+        }, 250);
     });
+
+    document.getElementById('manpowerPaginationContainer')?.addEventListener('standard-pagination:navigate', function (e) {
+        applyFiltersWithPage(e.detail?.page || 1);
+    });
+
+    // =========================================================================
+    // 4B. MODAL EXPORT PDF PERIODE & PREVIEW
+    // =========================================================================
+    function openExportPdfModal() {
+        const activePeriod = document.getElementById('filterPeriodType')?.value || 'all';
+        const periodMap = ['daily', 'weekly', 'monthly', 'yearly', 'custom'];
+        const targetMode = periodMap.includes(activePeriod) ? activePeriod : 'monthly';
+
+        const modeSel = document.getElementById('exportPdfPeriodType');
+        if (modeSel) modeSel.value = targetMode;
+        toggleExportPdfPeriodMode(targetMode);
+
+        // Sinkronkan nilai awal dari filter aktif bila ada
+        if (targetMode === 'daily') {
+            const dVal = document.getElementById('filterDateDaily')?.value;
+            if (dVal) document.getElementById('exportPdfDailyDate').value = dVal;
+        } else if (targetMode === 'weekly') {
+            const wVal = document.getElementById('filterDateWeekly')?.value;
+            if (wVal) {
+                document.getElementById('exportPdfWeeklyDate').value = wVal;
+                onExportPdfWeeklyDatePick(wVal);
+            }
+        } else if (targetMode === 'monthly') {
+            const mVal = document.getElementById('filterMonthVal')?.value;
+            if (mVal && mVal.includes('-')) {
+                const [yPart, mPart] = mVal.split('-');
+                document.getElementById('exportPdfMonth').value = mPart;
+                document.getElementById('exportPdfMonthYear').value = yPart;
+            }
+        } else if (targetMode === 'yearly') {
+            const yVal = document.getElementById('filterYearVal')?.value;
+            if (yVal) document.getElementById('exportPdfYear').value = yVal;
+        } else if (targetMode === 'custom') {
+            const sVal = document.getElementById('filterStartDate')?.value;
+            const eVal = document.getElementById('filterEndDate')?.value;
+            if (sVal) document.getElementById('exportPdfStartDate').value = sVal;
+            if (eVal) document.getElementById('exportPdfEndDate').value = eVal;
+        }
+
+        const modalEl = document.getElementById('modalExportManHoursPdf');
+        if (modalEl) {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+    }
+
+    function toggleExportPdfPeriodMode(mode) {
+        document.querySelectorAll('.export-pdf-mode').forEach(el => el.classList.add('d-none'));
+        const activeEl = document.getElementById(`exportPdfMode_${mode}`);
+        if (activeEl) activeEl.classList.remove('d-none');
+
+        if (mode === 'weekly') {
+            const wInput = document.getElementById('exportPdfWeeklyDate');
+            if (wInput && wInput.value) {
+                onExportPdfWeeklyDatePick(wInput.value);
+            }
+        }
+    }
+
+    function onExportPdfWeeklyDatePick(dateStr) {
+        if (!dateStr) return;
+        const picked = new Date(dateStr + 'T00:00:00');
+        if (isNaN(picked.getTime())) return;
+
+        const day = picked.getDay();
+        const diffToMonday = day === 0 ? -6 : 1 - day;
+        const monday = new Date(picked);
+        monday.setDate(picked.getDate() + diffToMonday);
+        const sunday = new Date(monday);
+        sunday.setDate(monday.getDate() + 6);
+
+        const fmt = (dt) => dt.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+        const displayEl = document.getElementById('exportPdfWeeklyDisplay');
+        if (displayEl) {
+            displayEl.value = `${fmt(monday)} – ${fmt(sunday)}`;
+        }
+    }
+
+    function submitExportPdf(isPreview = false) {
+        const mode = document.getElementById('exportPdfPeriodType')?.value || 'monthly';
+        const params = new URLSearchParams();
+        params.set('period_type', mode);
+
+        if (mode === 'daily') {
+            const dVal = document.getElementById('exportPdfDailyDate')?.value;
+            if (!dVal) {
+                Swal.fire('Validasi Tanggal', 'Silakan pilih tanggal laporan terlebih dahulu.', 'warning');
+                return;
+            }
+            params.set('filter_date', dVal);
+        } else if (mode === 'weekly') {
+            const wVal = document.getElementById('exportPdfWeeklyDate')?.value;
+            if (!wVal) {
+                Swal.fire('Validasi Tanggal', 'Silakan pilih tanggal acuan minggu terlebih dahulu.', 'warning');
+                return;
+            }
+            params.set('filter_week_date', wVal);
+        } else if (mode === 'monthly') {
+            const mVal = document.getElementById('exportPdfMonth')?.value;
+            const yVal = document.getElementById('exportPdfMonthYear')?.value;
+            params.set('filter_month', `${yVal}-${mVal}`);
+        } else if (mode === 'yearly') {
+            const yVal = document.getElementById('exportPdfYear')?.value;
+            params.set('filter_year', yVal);
+        } else if (mode === 'custom') {
+            const sVal = document.getElementById('exportPdfStartDate')?.value;
+            const eVal = document.getElementById('exportPdfEndDate')?.value;
+            if (!sVal || !eVal) {
+                Swal.fire('Validasi Tanggal', 'Harap lengkapi Tanggal Mulai dan Tanggal Akhir.', 'warning');
+                return;
+            }
+            if (sVal > eVal) {
+                Swal.fire('Rentang Tidak Valid', 'Tanggal mulai tidak boleh lebih besar daripada tanggal akhir.', 'error');
+                return;
+            }
+            params.set('start_date', sVal);
+            params.set('end_date', eVal);
+        }
+
+        // Sertakan filter perusahaan aktif jika user memfilter perusahaan tertentu
+        const allMaster = document.getElementById('checkAllCompanies');
+        if (allMaster && !allMaster.checked) {
+            document.querySelectorAll('.comp-checkbox:checked').forEach(cb => {
+                params.append('unit[]', cb.value);
+            });
+        }
+
+        if (isPreview) {
+            params.set('preview', '1');
+        }
+
+        const url = `{{ route('man-hours.export', [], false) }}?${params.toString()}`;
+        const modalEl = document.getElementById('modalExportManHoursPdf');
+        const inst = modalEl ? bootstrap.Modal.getInstance(modalEl) : null;
+        if (inst) inst.hide();
+
+        if (isPreview) {
+            window.open(url, '_blank');
+        } else {
+            window.location.href = url;
+        }
+    }
 
     // =========================================================================
     // 5. MODAL INPUT & EDIT BATCH
