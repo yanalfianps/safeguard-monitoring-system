@@ -1972,37 +1972,39 @@
                         Lihat Semua
                     </a>
                 </div>
-                <div class="table-responsive flex-grow-1">
-                    <table class="table dash-table table-hover mb-0" style="background: transparent;">
+                <div class="table-responsive flex-grow-1" style="overflow-x: auto; -webkit-overflow-scrolling: touch;">
+                    <table class="table dash-table table-hover mb-0" style="background: transparent; min-width: 680px;">
                         <thead>
                             <tr>
-                                <th style="width: 40px;" class="ps-3 text-center">No</th>
-                                <th>Nama Pekerjaan</th>
-                                <th>Perusahaan</th>
-                                <th>Lokasi</th>
-                                <th class="text-center pe-3">Status</th>
+                                <th style="width: 44px; white-space: nowrap;" class="ps-3 text-center">No</th>
+                                <th style="min-width: 210px; white-space: nowrap;">Nama Pekerjaan</th>
+                                <th style="min-width: 140px; white-space: nowrap;">Perusahaan</th>
+                                <th style="min-width: 160px; white-space: nowrap;">Lokasi</th>
+                                <th style="min-width: 110px; white-space: nowrap;" class="text-center pe-3">Status</th>
                             </tr>
                         </thead>
                         <tbody>
                             @forelse($today_works as $index => $work)
                                 <tr>
-                                    <td class="ps-3 text-center" style="color: #475569;">{{ $index + 1 }}</td>
+                                    <td class="ps-3 text-center" style="color: #475569; white-space: nowrap;">
+                                        {{ ($today_works->firstItem() ?? 1) + $index }}
+                                    </td>
                                     <td>
-                                        <div class="fw-semibold text-truncate" style="max-width: 170px; color: #0F172A;" title="{{ $work->name }}">
+                                        <div class="fw-semibold" style="color: #0F172A;" title="{{ $work->name }}">
                                             {{ $work->name }}
                                         </div>
                                     </td>
-                                    <td>
+                                    <td style="white-space: nowrap;">
                                         <span class="badge dash-company-badge shadow-sm" style="font-size: 10px;">
                                             {{ $work->company ?? $work->unit ?? '-' }}
                                         </span>
                                     </td>
                                     <td>
-                                        <span class="text-truncate d-inline-block" style="max-width: 120px; color: #475569;" title="{{ $work->location ?? '-' }}">
+                                        <span class="d-inline-block" style="color: #475569;" title="{{ $work->location ?? '-' }}">
                                             {{ $work->location ?? '-' }}
                                         </span>
                                     </td>
-                                    <td class="text-center pe-3">
+                                    <td class="text-center pe-3" style="white-space: nowrap;">
                                         @php
                                             $st = strtolower($work->status ?? 'berlangsung');
                                             $badgeClass = match(true) {
@@ -2026,6 +2028,11 @@
                         </tbody>
                     </table>
                 </div>
+                @if($today_works->total() > 0)
+                    <div class="px-3 pb-3 pt-1">
+                        @include('components.standard-pagination', ['paginator' => $today_works])
+                    </div>
+                @endif
             </div>
         </div>
     </div>

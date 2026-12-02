@@ -161,17 +161,17 @@ class DailyWorkViewAndFilterImprovementsTest extends TestCase
             $workAdpAlfaYesterday->id,
         ])->values();
 
-        // Urutan yang diharapkan:
-        // 1. ADP -> "Alfa ADP" (today)
-        // 2. ADP -> "Alfa ADP" (yesterday)
-        // 3. ADP -> "Zebra ADP" (today)
-        // 4. BISMO -> "Pekerjaan Alfa BISMO"
-        // 5. WCP -> "Pekerjaan Zebra WCP"
-        $this->assertEquals($workAdpAlfaToday->id, $filteredWorks[0]['id'], 'Urutan 1 harus ADP - Alfa ADP (today)');
-        $this->assertEquals($workAdpAlfaYesterday->id, $filteredWorks[1]['id'], 'Urutan 2 harus ADP - Alfa ADP (yesterday)');
-        $this->assertEquals($workAdpZebra->id, $filteredWorks[2]['id'], 'Urutan 3 harus ADP - Zebra ADP');
-        $this->assertEquals($workBismo->id, $filteredWorks[3]['id'], 'Urutan 4 harus BISMO');
-        $this->assertEquals($workWcp->id, $filteredWorks[4]['id'], 'Urutan 5 harus WCP');
+        // Urutan Semua Riwayat terbaru (created_at DESC, id DESC) sesuai urutan input terakhir ke terawal:
+        // 1. $workAdpAlfaYesterday (diinput ke-5)
+        // 2. $workAdpAlfaToday (diinput ke-4)
+        // 3. $workAdpZebra (diinput ke-3)
+        // 4. $workBismo (diinput ke-2)
+        // 5. $workWcp (diinput ke-1)
+        $this->assertEquals($workAdpAlfaYesterday->id, $filteredWorks[0]['id'], 'Urutan 1 harus input terbaru (ke-5)');
+        $this->assertEquals($workAdpAlfaToday->id, $filteredWorks[1]['id'], 'Urutan 2 harus input ke-4');
+        $this->assertEquals($workAdpZebra->id, $filteredWorks[2]['id'], 'Urutan 3 harus input ke-3');
+        $this->assertEquals($workBismo->id, $filteredWorks[3]['id'], 'Urutan 4 harus input ke-2');
+        $this->assertEquals($workWcp->id, $filteredWorks[4]['id'], 'Urutan 5 harus input paling awal (ke-1)');
 
         // --- PENGUJIAN TAB HARI INI (date_mode = today) ---
         $resToday = $this->actingAs($this->adminUser)->getJson(route('daily-work.index', [

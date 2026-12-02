@@ -283,12 +283,19 @@ class DashboardController extends Controller
         // 1. Query Kegiatan Terbaru (Events) - limit 5 urut dari tanggal pelaksanaan terbaru (eager load documents)
         $recent_events = Event::with('documents')->orderBy('event_date', 'desc')->take(5)->get();
 
-        // 2. Query Pekerjaan Hari Ini (Daily Work) - menggunakan single source of truth & timezone Asia/Jakarta
+        // 2. Query Pekerjaan Hari Ini (Daily Work) - menggunakan single source of truth & timezone Asia/Jakarta, 6 per halaman
         $today_wib = Carbon::now('Asia/Jakarta')->locale('id');
         $today_works = DailyWork::dailyWorkToday($today_wib->toDateString())
             ->orderedForToday($today_wib->toDateString())
-            ->take(5)
-            ->get();
+            ->paginate(6, ['*'], 'today_works_page')
+            ->withQueryString();
+
+        if ($today_works->lastPage() > 0 && $today_works->currentPage() > $today_works->lastPage()) {
+            $today_works = DailyWork::dailyWorkToday($today_wib->toDateString())
+                ->orderedForToday($today_wib->toDateString())
+                ->paginate(6, ['*'], 'today_works_page', $today_works->lastPage())
+                ->withQueryString();
+        }
 
         $data['recent_events'] = $recent_events;
         $data['latest_events'] = $recent_events;

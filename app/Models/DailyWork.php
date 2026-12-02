@@ -294,14 +294,13 @@ class DailyWork extends Model
     }
 
     /**
-     * Urutan default terpadu untuk daftar pekerjaan pada Dashboard dan modul Daily Work.
+     * Urutan default untuk tab Semua Riwayat pada modul Daily Work:
+     * selalu berdasarkan waktu input terbaru (created_at DESC), lalu id DESC.
      */
     public function scopeOrderedForDailyWork(Builder $query): Builder
     {
         return $query
-            ->orderBy('unit', 'asc')
-            ->orderBy('name', 'asc')
-            ->orderBy('start_date', 'desc')
+            ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc');
     }
 

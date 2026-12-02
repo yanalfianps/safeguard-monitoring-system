@@ -257,10 +257,10 @@ class DailyWorkTodayPriorityAndContinuityTest extends TestCase
 
         $this->assertNotNull($targetOld);
         $this->assertNotNull($targetToday);
-        // Pada Semua Riwayat, urutan primer adalah unit ASC (ADP sebelum WCP)
+        // Pada Semua Riwayat, urutan berdasarkan waktu input terbaru (created_at DESC, id DESC)
         $posOld = $worksAll->search(fn ($item) => $item['id'] === $wOld->id);
         $posToday = $worksAll->search(fn ($item) => $item['id'] === $wToday->id);
-        $this->assertLessThan($posToday, $posOld, 'Semua Riwayat mengurutkan unit ASC (ADP sebelum WCP)');
+        $this->assertLessThan($posOld, $posToday, 'Semua Riwayat mengurutkan input terbaru lebih dulu (wToday sebelum wOld)');
     }
 
     /**
