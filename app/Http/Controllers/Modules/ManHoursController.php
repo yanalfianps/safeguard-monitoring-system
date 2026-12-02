@@ -1087,7 +1087,7 @@ class ManHoursController extends Controller
                     : round($workerCount * $hoursPerWorker, 2);
             } else {
                 $workerCount = 0;
-                $hoursPerWorker = 8.0;
+                $hoursPerWorker = 0.0;
                 $calcMh = 0.0;
             }
 
@@ -1095,8 +1095,8 @@ class ManHoursController extends Controller
                 'unit_name' => $compName,
                 'category' => $compName,
                 'worker_count' => $workerCount,
-                'hours_per_worker' => $hoursPerWorker > 0 ? $hoursPerWorker : 8.0,
-                'calculated_man_hours' => $calcMh,
+                'hours_per_worker' => $workerCount > 0 ? ($hoursPerWorker > 0 ? $hoursPerWorker : 8.0) : 0.0,
+                'calculated_man_hours' => $workerCount > 0 ? $calcMh : 0.0,
             ];
         }
 
@@ -1137,6 +1137,14 @@ class ManHoursController extends Controller
 
         $hadExistingOnDate = Workforce::whereDate('record_date', $recordDate)->exists();
 
+        if ($hadExistingOnDate && $request->boolean('is_create_mode') && !$request->boolean('confirm_overwrite')) {
+            return response()->json([
+                'success' => false,
+                'requires_confirmation' => true,
+                'message' => "Tanggal " . Carbon::parse($recordDate)->format('d/m/Y') . " sudah memiliki data tersimpan. Konfirmasi diperlukan sebelum menimpa data.",
+            ], 409);
+        }
+
         DB::transaction(function () use ($validated, $recordDate, &$savedRecords, &$totalWorkers, &$totalManHours) {
             $submittedUpperNames = collect($validated['units'])
                 ->map(fn ($u) => strtoupper(trim($u['unit'])))
@@ -1154,17 +1162,23 @@ class ManHoursController extends Controller
             foreach ($validated['units'] as $item) {
                 $unitName = trim($item['unit']);
                 $category = trim($item['category'] ?? $unitName);
-                $workerCount = (int) $item['worker_count'];
-                $hoursPerWorker = isset($item['hours_per_worker']) && (float) $item['hours_per_worker'] > 0
-                    ? (float) $item['hours_per_worker']
-                    : 8.0;
-                $customSubtotal = (isset($item['subtotal_man_hours']) && $item['subtotal_man_hours'] !== '' && $item['subtotal_man_hours'] !== null)
-                    ? max(0, (float) $item['subtotal_man_hours'])
-                    : null;
+                $workerCount = max(0, (int) $item['worker_count']);
+                if ($workerCount === 0) {
+                    $hoursPerWorker = 0.0;
+                    $customSubtotal = 0.0;
+                    $effectiveSubtotal = 0.0;
+                } else {
+                    $hoursPerWorker = isset($item['hours_per_worker']) && (float) $item['hours_per_worker'] > 0
+                        ? (float) $item['hours_per_worker']
+                        : 8.0;
+                    $customSubtotal = (isset($item['subtotal_man_hours']) && $item['subtotal_man_hours'] !== '' && $item['subtotal_man_hours'] !== null)
+                        ? max(0, (float) $item['subtotal_man_hours'])
+                        : null;
 
-                $effectiveSubtotal = $customSubtotal !== null
-                    ? round($customSubtotal, 2)
-                    : round($workerCount * $hoursPerWorker, 2);
+                    $effectiveSubtotal = $customSubtotal !== null
+                        ? round($customSubtotal, 2)
+                        : round($workerCount * $hoursPerWorker, 2);
+                }
 
                 $notes = $item['notes'] ?? null;
 

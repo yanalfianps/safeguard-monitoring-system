@@ -2049,7 +2049,11 @@
                     <!-- Tanggal Pencatatan -->
                     <div class="mb-3">
                         <label class="form-label fw-bold text-dark" style="font-size: 12.5px;">Tanggal Pencatatan <span class="text-danger">*</span></label>
-                        <input type="date" class="form-control" id="modalRecordDate" name="record_date" value="{{ date('Y-m-d') }}" required onchange="loadDateForBatchInput(this.value)">
+                        <input type="date" class="form-control" id="modalRecordDate" name="record_date" value="{{ date('Y-m-d') }}" required onchange="onBatchDateChange(this.value)">
+                        <div id="batchExistingDateAlert" class="alert alert-warning py-2 px-3 mt-2 mb-0 d-none" style="font-size: 12px;">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                            <span id="batchExistingDateText">Tanggal ini sudah memiliki data tersimpan. Isian Anda tetap dipertahankan; konfirmasi akan diminta sebelum menimpa data saat menyimpan.</span>
+                        </div>
                     </div>
 
                     <!-- Tabel Input Perusahaan -->
@@ -2090,7 +2094,7 @@
                                                    name="units[{{ $idx }}][hours_per_worker]"
                                                    id="inputHours_{{ $fieldKey }}"
                                                    data-company="{{ $comp }}"
-                                                   min="0" max="24" step="any" value="8" required oninput="onModalWorkerOrHoursInput('{{ $fieldKey }}')">
+                                                   min="0" max="24" step="any" value="0" required oninput="onModalWorkerOrHoursInput('{{ $fieldKey }}')">
                                         </td>
                                         <td>
                                             <div class="modal-subtotal-box">
@@ -3457,7 +3461,58 @@
     // =========================================================================
     // 5. MODAL INPUT & EDIT BATCH
     // =========================================================================
+    let batchModalMode = 'create';
+    let batchDateHasExistingData = false;
+    let batchOverwriteConfirmed = false;
+
+    function updateBatchExistingDateAlert(hasExisting, dateVal) {
+        const alertBox = document.getElementById('batchExistingDateAlert');
+        const alertText = document.getElementById('batchExistingDateText');
+        if (!alertBox) return;
+        if (hasExisting && batchModalMode === 'create') {
+            if (alertText) {
+                alertText.textContent = `Tanggal ${dateVal} sudah memiliki data tersimpan. Isian Anda tetap dipertahankan dan tidak akan menimpa data tanpa konfirmasi Anda.`;
+            }
+            alertBox.classList.remove('d-none');
+        } else {
+            alertBox.classList.add('d-none');
+        }
+    }
+
+    function checkBatchDateExisting(dateVal) {
+        batchDateHasExistingData = false;
+        batchOverwriteConfirmed = false;
+        if (!dateVal) {
+            updateBatchExistingDateAlert(false, '');
+            return Promise.resolve(false);
+        }
+
+        return fetch(`${MH_BASE_URL}/by-date?record_date=${encodeURIComponent(dateVal)}`, {
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(res => res.json())
+        .then(data => {
+            const exists = Boolean(data && data.success && data.has_existing_data);
+            batchDateHasExistingData = exists;
+            updateBatchExistingDateAlert(exists, dateVal);
+            return exists;
+        })
+        .catch(() => {
+            updateBatchExistingDateAlert(false, dateVal);
+            return false;
+        });
+    }
+
+    function onBatchDateChange(dateVal) {
+        // Jangan pernah mengosongkan atau menimpa isian perusahaan ketika tanggal diubah
+        checkBatchDateExisting(dateVal);
+    }
+
     function openBatchManhourModal(targetDate = null) {
+        batchModalMode = targetDate ? 'edit' : 'create';
+        batchDateHasExistingData = false;
+        batchOverwriteConfirmed = Boolean(targetDate);
+
         const dateInput = document.getElementById('modalRecordDate');
         const chosenDate = targetDate || new Date().toISOString().substring(0, 10);
         if (dateInput) {
@@ -3469,22 +3524,26 @@
             title.textContent = targetDate ? `Edit Man Hours & Manpower (${targetDate})` : 'Input Man Hours & Manpower';
         }
 
-        // Reset inputs to 0 before loading
+        // Reset inputs ke 0 (pekerja 0 -> jam kerja 0 & subtotal 0) sebelum memuat data edit
         TARGET_COMPANIES.forEach(comp => {
             const fieldKey = getCompanyInputKey(comp);
             const wInput = document.getElementById(`inputWorker_${fieldKey}`);
             const hInput = document.getElementById(`inputHours_${fieldKey}`);
             const subInput = document.getElementById(`subtotalHours_${fieldKey}`);
-            if (wInput) wInput.value = 0;
-            if (hInput) hInput.value = 8;
+            if (wInput) {
+                wInput.value = 0;
+                wInput.dataset.prevWorker = '0';
+            }
+            if (hInput) hInput.value = 0;
             if (subInput) subInput.value = 0;
         });
+        updateBatchExistingDateAlert(false, chosenDate);
         calcModalLiveTotal();
 
         if (targetDate) {
             loadDateForBatchInput(chosenDate);
         } else {
-            loadDateForBatchInput(chosenDate);
+            checkBatchDateExisting(chosenDate);
         }
         bootstrap.Modal.getOrCreateInstance(document.getElementById('modalBatchManhour')).show();
     }
@@ -3505,10 +3564,15 @@
                 const wInput = document.getElementById(`inputWorker_${fieldKey}`) || document.getElementById(`inputWorker_${rawKey}`);
                 const hInput = document.getElementById(`inputHours_${fieldKey}`) || document.getElementById(`inputHours_${rawKey}`);
                 const subInput = document.getElementById(`subtotalHours_${fieldKey}`) || document.getElementById(`subtotalHours_${rawKey}`);
-                const wVal = u.worker_count ?? 0;
-                const hVal = u.hours_per_worker ?? 8;
-                const subVal = u.calculated_man_hours !== undefined ? Math.round(Number(u.calculated_man_hours) * 100) / 100 : Math.round(wVal * hVal * 100) / 100;
-                if (wInput) wInput.value = wVal;
+                const wVal = Math.max(0, parseInt(u.worker_count ?? 0, 10) || 0);
+                const hVal = wVal === 0 ? 0 : (parseFloat(u.hours_per_worker ?? 8) || 8);
+                const subVal = wVal === 0
+                    ? 0
+                    : (u.calculated_man_hours !== undefined ? Math.round(Number(u.calculated_man_hours) * 100) / 100 : Math.round(wVal * hVal * 100) / 100);
+                if (wInput) {
+                    wInput.value = wVal;
+                    wInput.dataset.prevWorker = String(wVal);
+                }
                 if (hInput) hInput.value = hVal;
                 if (subInput) subInput.value = subVal;
             });
@@ -3523,18 +3587,37 @@
         const hInput = document.getElementById(`inputHours_${fieldKey}`);
         const subInput = document.getElementById(`subtotalHours_${fieldKey}`);
 
-        const wVal = parseInt(wInput?.value || '0', 10) || 0;
-        const hVal = parseFloat(hInput?.value || '0') || 0;
-        const sub = Math.round(wVal * hVal * 100) / 100;
+        const prevW = parseInt(wInput?.dataset.prevWorker ?? '0', 10) || 0;
+        const wVal = Math.max(0, parseInt(wInput?.value || '0', 10) || 0);
+        let hVal = Math.max(0, parseFloat(hInput?.value || '0') || 0);
 
-        if (subInput) {
-            subInput.value = sub;
+        if (wVal === 0) {
+            hVal = 0;
+            if (hInput) hInput.value = 0;
+            if (subInput) subInput.value = 0;
+        } else {
+            if (prevW === 0 && hVal === 0) {
+                hVal = 8;
+                if (hInput) hInput.value = 8;
+            }
+            const sub = Math.round(wVal * hVal * 100) / 100;
+            if (subInput) subInput.value = sub;
+        }
+
+        if (wInput) {
+            wInput.dataset.prevWorker = String(wVal);
         }
         calcModalLiveTotal();
     }
 
     function onModalSubtotalManualInput(fieldKey) {
-        // Jika subtotal diubah manual, jam kerja tetap tidak boleh otomatis berubah
+        const wInput = document.getElementById(`inputWorker_${fieldKey}`);
+        const subInput = document.getElementById(`subtotalHours_${fieldKey}`);
+        const wVal = Math.max(0, parseInt(wInput?.value || '0', 10) || 0);
+        if (wVal === 0 && subInput) {
+            subInput.value = 0;
+        }
+        // Jika subtotal diubah manual saat pekerja > 0, jam kerja tetap tidak otomatis berubah
         calcModalLiveTotal();
     }
 
@@ -3548,11 +3631,13 @@
             const hInput = document.getElementById(`inputHours_${fieldKey}`) || document.getElementById(`inputHours_${comp}`);
             const subEl = document.getElementById(`subtotalHours_${fieldKey}`) || document.getElementById(`subtotalHours_${comp}`);
 
-            const wVal = parseInt(wInput?.value || '0', 10) || 0;
-            const hVal = parseFloat(hInput?.value || '8') || 0;
+            const wVal = Math.max(0, parseInt(wInput?.value || '0', 10) || 0);
+            const hVal = wVal === 0 ? 0 : (parseFloat(hInput?.value || '0') || 0);
 
             let sub = wVal * hVal;
-            if (subEl && subEl.tagName === 'INPUT') {
+            if (wVal === 0) {
+                sub = 0;
+            } else if (subEl && subEl.tagName === 'INPUT') {
                 sub = parseFloat(subEl.value || '0') || 0;
             } else if (subEl) {
                 subEl.textContent = Math.round(sub).toLocaleString('id-ID');
@@ -3571,13 +3656,32 @@
         }
     }
 
-    function submitBatchManhour(e) {
+    async function submitBatchManhour(e) {
         e.preventDefault();
 
         const dateVal = document.getElementById('modalRecordDate')?.value;
         if (!dateVal) {
             Swal.fire('Peringatan', 'Tanggal pencatatan wajib diisi.', 'warning');
             return;
+        }
+
+        if (batchModalMode === 'create' && !batchOverwriteConfirmed) {
+            const existsNow = batchDateHasExistingData || await checkBatchDateExisting(dateVal);
+            if (existsNow) {
+                const confirmResult = await Swal.fire({
+                    icon: 'warning',
+                    title: 'Data Tanggal Sudah Ada',
+                    text: `Tanggal ${dateVal} sudah memiliki data Man Hours & Manpower. Apakah Anda ingin menimpa data pada tanggal tersebut?`,
+                    showCancelButton: true,
+                    confirmButtonText: 'Ya, Timpa Data',
+                    cancelButtonText: 'Batal',
+                    confirmButtonColor: '#059669'
+                });
+                if (!confirmResult.isConfirmed) {
+                    return;
+                }
+                batchOverwriteConfirmed = true;
+            }
         }
 
         const unitsPayload = [];
@@ -3587,11 +3691,13 @@
             const hInput = document.getElementById(`inputHours_${fieldKey}`) || document.getElementById(`inputHours_${comp}`);
             const subInput = document.getElementById(`subtotalHours_${fieldKey}`) || document.getElementById(`subtotalHours_${comp}`);
 
-            const wVal = parseInt(wInput?.value || '0', 10) || 0;
-            const hVal = parseFloat(hInput?.value || '8') || 0;
-            const subVal = subInput && subInput.tagName === 'INPUT'
-                ? (parseFloat(subInput.value || '0') || 0)
-                : (wVal * hVal);
+            const wVal = Math.max(0, parseInt(wInput?.value || '0', 10) || 0);
+            const hVal = wVal === 0 ? 0 : (parseFloat(hInput?.value || '0') || 0);
+            const subVal = wVal === 0
+                ? 0
+                : (subInput && subInput.tagName === 'INPUT'
+                    ? (parseFloat(subInput.value || '0') || 0)
+                    : (wVal * hVal));
 
             unitsPayload.push({
                 unit: comp,
@@ -3615,6 +3721,8 @@
             },
             body: JSON.stringify({
                 record_date: dateVal,
+                is_create_mode: batchModalMode === 'create',
+                confirm_overwrite: batchModalMode === 'edit' || batchOverwriteConfirmed,
                 units: unitsPayload
             })
         })
