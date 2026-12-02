@@ -1864,6 +1864,7 @@
         <form id="formEditMaster" method="POST" action="" class="modal-content">
             @csrf
             @method('PUT')
+            <input type="hidden" name="return_url" id="editMasterReturnUrl" value="{{ request()->fullUrl() }}">
             <div class="modal-header">
                 <div>
                     <h6 class="modal-title fw-bold text-dark mb-0">
@@ -2958,6 +2959,10 @@
     function openEditModal(item) {
         const form = document.getElementById('formEditMaster');
         form.action = `/inventory/${item.id}`;
+        const returnUrlInput = document.getElementById('editMasterReturnUrl');
+        if (returnUrlInput) {
+            returnUrlInput.value = window.location.href;
+        }
 
         document.getElementById('editBarangId').value = item.barang_id || '';
         document.getElementById('editNamaBarang').value = item.nama_barang || '';

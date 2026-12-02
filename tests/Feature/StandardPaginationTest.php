@@ -172,4 +172,37 @@ class StandardPaginationTest extends TestCase
         $incRes->assertOk();
         $incRes->assertViewHas('incidents', fn ($pag) => $pag->perPage() === 10 && $pag->count() <= 10);
     }
+
+    public function test_pagination_preserves_scroll_position_across_modules(): void
+    {
+        // Pastikan layout global memiliki mekanisme simpan & pulihkan posisi scroll pagination
+        $dashRes = $this->actingAs($this->admin)->get(route('dashboard'));
+        $dashRes->assertOk();
+        $dashRes->assertSee('hsse_pagination_scroll', false);
+        $dashRes->assertSee('history.scrollRestoration', false);
+
+        // Pastikan komponen standard-pagination menyimpan scroll (full-page) dan mempertahankan scroll (AJAX MutationObserver)
+        $invPrefix = 'SCR-' . substr((string) time(), -4);
+        for ($i = 1; $i <= 12; $i++) {
+            InventoryItem::create([
+                'kode_barang' => sprintf('%s-%02d', $invPrefix, $i),
+                'nama_barang' => "Scroll Test {$invPrefix} {$i}",
+                'kategori' => 'APD (Alat Pelindung Diri)',
+                'satuan' => 'Box',
+                'stock_warehouse' => 5,
+                'stock_hsse' => 0,
+            ]);
+        }
+
+        $invRes = $this->actingAs($this->admin)->get(route('inventory.index'));
+        $invRes->assertOk();
+        $invRes->assertSee('saveFullPagePaginationScroll', false);
+        $invRes->assertSee('preserveAjaxContainerScroll', false);
+
+        // Pastikan Daily Work mempertahankan scrollY di goToPage() dan perPage change
+        $dwRes = $this->actingAs($this->admin)->get(route('daily-work.index'));
+        $dwRes->assertOk();
+        $dwRes->assertSee('const savedY = window.scrollY;', false);
+        $dwRes->assertSee('window.scrollTo({ top: savedY, left: 0, behavior: \'instant\' })', false);
+    }
 }

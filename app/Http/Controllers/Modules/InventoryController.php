@@ -1272,8 +1272,38 @@ class InventoryController extends Controller
             return response()->json(['success' => true, 'data' => $item]);
         }
 
-        return redirect()->route('inventory.index', ['tab' => 'master'])
+        return redirect()->to($this->resolveSafeInventoryReturnUrl($request, 'master'))
             ->with('success', "Master barang \"{$item->nama_barang}\" berhasil diperbarui.");
+    }
+
+    /**
+     * Validasi return_url agar hanya mengarah kembali ke halaman Inventory internal
+     * dengan query filter & pagination yang aman (mencegah open redirect).
+     */
+    protected function resolveSafeInventoryReturnUrl(Request $request, string $defaultTab = 'master'): string
+    {
+        $raw = trim((string) $request->input('return_url', ''));
+        if ($raw !== '') {
+            $parsed = parse_url($raw);
+            if (is_array($parsed)) {
+                $host = $parsed['host'] ?? null;
+                $path = $parsed['path'] ?? '';
+                $isSameHost = ($host === null || strcasecmp($host, $request->getHost()) === 0);
+                $isInventoryPath = ($path === '/inventory' || $path === '/inventory/');
+                if ($isSameHost && $isInventoryPath) {
+                    $queryParams = [];
+                    if (!empty($parsed['query'])) {
+                        parse_str($parsed['query'], $queryParams);
+                    }
+                    if (empty($queryParams['tab'])) {
+                        $queryParams['tab'] = $defaultTab;
+                    }
+                    return route('inventory.index', $queryParams);
+                }
+            }
+        }
+
+        return route('inventory.index', ['tab' => $defaultTab]);
     }
 
     /**

@@ -1700,8 +1700,12 @@
     }
 
     function goToPage(page) {
+        const savedY = window.scrollY;
         currentPage = page;
         renderTable();
+        requestAnimationFrame(() => {
+            window.scrollTo({ top: savedY, left: 0, behavior: 'instant' });
+        });
     }
 
     // =========================================================================
@@ -4072,8 +4076,12 @@
         });
 
         $('perPage')?.addEventListener('change', () => {
+            const savedY = window.scrollY;
             currentPage = 1;
             renderTable();
+            requestAnimationFrame(() => {
+                window.scrollTo({ top: savedY, left: 0, behavior: 'instant' });
+            });
         });
 
         // Initialize dropdowns, table, and pie chart

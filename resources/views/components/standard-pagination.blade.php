@@ -80,6 +80,33 @@
             if (!window.__standardPaginationInitialized) {
                 window.__standardPaginationInitialized = true;
 
+                const saveFullPagePaginationScroll = (targetUrl) => {
+                    try {
+                        const parsed = new URL(targetUrl, window.location.origin);
+                        sessionStorage.setItem('hsse_pagination_scroll', JSON.stringify({
+                            path: parsed.pathname,
+                            y: window.scrollY
+                        }));
+                    } catch (err) {}
+                };
+
+                const preserveAjaxContainerScroll = (container, savedY) => {
+                    let restored = false;
+                    const restore = () => {
+                        if (restored) return;
+                        restored = true;
+                        observer.disconnect();
+                        requestAnimationFrame(() => {
+                            window.scrollTo({ top: savedY, left: 0, behavior: 'instant' });
+                        });
+                    };
+                    const observer = new MutationObserver(() => restore());
+                    observer.observe(container, { childList: true, subtree: true });
+                    setTimeout(() => {
+                        if (!restored) observer.disconnect();
+                    }, 8000);
+                };
+
                 document.addEventListener('submit', function (e) {
                     const form = e.target.closest('.standard-jump-form');
                     if (!form) return;
@@ -111,11 +138,14 @@
 
                     const ajaxContainer = form.closest('[data-ajax-pagination-container]');
                     if (ajaxContainer) {
+                        const savedY = window.scrollY;
+                        preserveAjaxContainerScroll(ajaxContainer, savedY);
                         ajaxContainer.dispatchEvent(new CustomEvent('standard-pagination:navigate', {
                             bubbles: true,
                             detail: { url: url.toString(), page: rawVal, pageName: pageName }
                         }));
                     } else {
+                        saveFullPagePaginationScroll(url.toString());
                         window.location.href = url.toString();
                     }
                 });
@@ -125,9 +155,14 @@
                     if (!link) return;
 
                     const ajaxContainer = link.closest('[data-ajax-pagination-container]');
-                    if (!ajaxContainer) return;
+                    if (!ajaxContainer) {
+                        saveFullPagePaginationScroll(link.href);
+                        return;
+                    }
 
                     e.preventDefault();
+                    const savedY = window.scrollY;
+                    preserveAjaxContainerScroll(ajaxContainer, savedY);
                     const page = parseInt(link.dataset.page || '1', 10);
                     const bar = link.closest('.standard-pagination-bar');
                     const pageName = bar?.dataset.pageName || 'page';

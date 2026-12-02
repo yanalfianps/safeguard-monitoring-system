@@ -31,6 +31,77 @@
     <link rel="stylesheet" href="/css/hsse-theme.css">
 
     @stack('styles')
+    <script>
+        (function () {
+            try {
+                var rawPag = sessionStorage.getItem('hsse_pagination_scroll');
+                if (rawPag) {
+                    var savedPag = JSON.parse(rawPag);
+                    sessionStorage.removeItem('hsse_pagination_scroll');
+                    if (savedPag && savedPag.path === window.location.pathname && typeof savedPag.y === 'number') {
+                        if ('scrollRestoration' in history) {
+                            history.scrollRestoration = 'manual';
+                        }
+                        var restorePagScroll = function () {
+                            window.scrollTo({ top: savedPag.y, left: 0, behavior: 'instant' });
+                        };
+                        if (document.readyState === 'loading') {
+                            document.addEventListener('DOMContentLoaded', restorePagScroll, { once: true });
+                        } else {
+                            restorePagScroll();
+                        }
+                        window.addEventListener('load', restorePagScroll, { once: true });
+                        return;
+                    }
+                }
+
+                var navEntries = (typeof performance !== 'undefined' && performance.getEntriesByType)
+                    ? performance.getEntriesByType('navigation')
+                    : [];
+                var isReload = navEntries.length > 0 && navEntries[0].type === 'reload';
+                var rawCtx = sessionStorage.getItem('hsse_refresh_context');
+                if (rawCtx) {
+                    sessionStorage.removeItem('hsse_refresh_context');
+                    if (isReload) {
+                        var ctx = JSON.parse(rawCtx);
+                        if (ctx && ctx.path === window.location.pathname) {
+                            if ('scrollRestoration' in history) {
+                                history.scrollRestoration = 'manual';
+                            }
+                            var restoreRefreshState = function () {
+                                if (typeof ctx.y === 'number') {
+                                    window.scrollTo({ top: ctx.y, left: 0, behavior: 'instant' });
+                                }
+                                if (ctx.selector && !@json($errors->any())) {
+                                    try {
+                                        var targetEl = document.querySelector(ctx.selector);
+                                        if (targetEl
+                                            && targetEl.offsetParent !== null
+                                            && !targetEl.disabled
+                                            && !targetEl.readOnly
+                                            && !targetEl.closest('.modal:not(.show)')
+                                        ) {
+                                            targetEl.focus({ preventScroll: true });
+                                        }
+                                    } catch (err) {}
+                                }
+                            };
+                            if (document.readyState === 'loading') {
+                                document.addEventListener('DOMContentLoaded', restoreRefreshState, { once: true });
+                            } else {
+                                restoreRefreshState();
+                            }
+                            window.addEventListener('load', function () {
+                                if (typeof ctx.y === 'number') {
+                                    window.scrollTo({ top: ctx.y, left: 0, behavior: 'instant' });
+                                }
+                            }, { once: true });
+                        }
+                    }
+                }
+            } catch (e) {}
+        })();
+    </script>
 </head>
 <body>
     <!-- Shared Sidebar -->
@@ -130,6 +201,115 @@
             } else if (typeof desktopMq.addListener === 'function') {
                 desktopMq.addListener(syncSidebarStateForViewport);
             }
+        })();
+    </script>
+
+    <script>
+        (function () {
+            var navigatingAway = false;
+            var lastFocusedSelector = null;
+
+            function buildSafeFocusSelector(el) {
+                if (!el || !el.matches || !el.matches('input, select, textarea')) return null;
+                var type = (el.type || '').toLowerCase();
+                if (['password', 'file', 'hidden', 'submit', 'button', 'reset', 'image'].indexOf(type) !== -1) return null;
+                if (el.classList.contains('standard-jump-input') || el.disabled || el.readOnly) return null;
+                if (el.closest('.modal:not(.show)')) return null;
+
+                if (el.id) {
+                    return '#' + CSS.escape(el.id);
+                }
+                if (el.name) {
+                    var form = el.closest('form');
+                    if (form && form.id) {
+                        return '#' + CSS.escape(form.id) + ' [name="' + CSS.escape(el.name) + '"]';
+                    }
+                    return el.tagName.toLowerCase() + '[name="' + CSS.escape(el.name) + '"]';
+                }
+                return null;
+            }
+
+            window.hsseFocusFirstError = function (container) {
+                var root = container || document;
+                var errorKeys = @json($errors->keys());
+                var target = root.querySelector('.is-invalid:not([disabled]):not([type="hidden"]), [aria-invalid="true"]:not([disabled])');
+
+                if (!target && Array.isArray(errorKeys) && errorKeys.length > 0) {
+                    for (var i = 0; i < errorKeys.length; i++) {
+                        var candidate = root.querySelector('[name="' + CSS.escape(errorKeys[i]) + '"]:not([disabled]):not([type="hidden"])');
+                        if (candidate && candidate.offsetParent !== null) {
+                            target = candidate;
+                            break;
+                        }
+                    }
+                }
+
+                if (target && target.offsetParent !== null) {
+                    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    setTimeout(function () {
+                        target.focus({ preventScroll: true });
+                    }, 120);
+                    return true;
+                }
+                return false;
+            };
+
+            document.addEventListener('focusin', function (e) {
+                var sel = buildSafeFocusSelector(e.target);
+                if (sel) {
+                    lastFocusedSelector = sel;
+                }
+            });
+
+            document.addEventListener('click', function (e) {
+                var pagLink = e.target.closest('.pagination a.page-link');
+                if (pagLink && !pagLink.closest('[data-ajax-pagination-container]')) {
+                    var href = pagLink.getAttribute('href') || '';
+                    if (href && !href.startsWith('#')) {
+                        try {
+                            var url = new URL(pagLink.href, window.location.origin);
+                            sessionStorage.setItem('hsse_pagination_scroll', JSON.stringify({
+                                path: url.pathname,
+                                y: window.scrollY
+                            }));
+                        } catch (err) {}
+                    }
+                    return;
+                }
+
+                var normalLink = e.target.closest('a[href]');
+                if (normalLink && !normalLink.getAttribute('href').startsWith('#') && !normalLink.getAttribute('href').startsWith('javascript:')) {
+                    navigatingAway = true;
+                }
+            });
+
+            window.addEventListener('beforeunload', function () {
+                if (navigatingAway || sessionStorage.getItem('hsse_pagination_scroll')) {
+                    return;
+                }
+                try {
+                    sessionStorage.setItem('hsse_refresh_context', JSON.stringify({
+                        path: window.location.pathname,
+                        y: window.scrollY,
+                        selector: lastFocusedSelector
+                    }));
+                } catch (err) {}
+            });
+
+            document.addEventListener('invalid', function (e) {
+                var firstInvalid = e.target && e.target.form
+                    ? e.target.form.querySelector(':invalid:not([disabled]):not([type="hidden"])')
+                    : e.target;
+                if (firstInvalid === e.target && firstInvalid.offsetParent !== null) {
+                    firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }, true);
+
+            @if($errors->any())
+                document.addEventListener('DOMContentLoaded', function () {
+                    window.hsseFocusFirstError(document);
+                });
+            @endif
         })();
     </script>
 
