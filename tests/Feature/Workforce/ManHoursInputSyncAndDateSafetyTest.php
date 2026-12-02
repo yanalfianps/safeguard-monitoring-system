@@ -184,4 +184,100 @@ class ManHoursInputSyncAndDateSafetyTest extends TestCase
         $this->assertSame(12, (int) Workforce::whereDate('record_date', $existingDate)->where('unit', 'GDE (Only)')->value('worker_count'));
         $this->assertSame(1, Workforce::whereDate('record_date', $existingDate)->count());
     }
+
+    public function test_subtotal_zero_forces_hours_zero_and_manual_subtotal_preserves_hours_in_input_and_edit(): void
+    {
+        ManHour::query()->delete();
+        Workforce::query()->delete();
+
+        $date = '2026-12-03';
+
+        // Input mode:
+        // 1. Pekerja 24, Jam Kerja 8, Subtotal 0 -> Jam Kerja menjadi 0
+        // 2. Pekerja 0, Jam Kerja 8 -> Jam Kerja dan Subtotal menjadi 0
+        // 3. Pekerja 87, Jam Kerja 8, Subtotal 2340 -> tetap normal
+        $inputRes = $this->actingAs($this->admin)->postJson(route('man-hours.store-batch'), [
+            'record_date' => $date,
+            'is_create_mode' => true,
+            'units' => [
+                [
+                    'unit' => 'ADP',
+                    'category' => 'ADP',
+                    'worker_count' => 24,
+                    'hours_per_worker' => 8,
+                    'subtotal_man_hours' => 0,
+                ],
+                [
+                    'unit' => 'BISMO',
+                    'category' => 'BISMO',
+                    'worker_count' => 0,
+                    'hours_per_worker' => 8,
+                    'subtotal_man_hours' => 0,
+                ],
+                [
+                    'unit' => 'JOTRE (Only)',
+                    'category' => 'JOTRE (Only)',
+                    'worker_count' => 87,
+                    'hours_per_worker' => 8,
+                    'subtotal_man_hours' => 2340,
+                ],
+            ],
+        ]);
+
+        $inputRes->assertOk();
+        $this->assertSame(111, $inputRes->json('total_workers'));
+        $this->assertEquals(2340.0, $inputRes->json('total_man_hours'));
+
+        $adp = Workforce::whereDate('record_date', $date)->where('unit', 'ADP')->firstOrFail();
+        $this->assertSame(24, (int) $adp->worker_count);
+        $this->assertEquals(0.0, (float) $adp->hours_per_worker);
+        $this->assertEquals(0.0, (float) $adp->manHour->total_hours);
+
+        $bismo = Workforce::whereDate('record_date', $date)->where('unit', 'BISMO')->firstOrFail();
+        $this->assertSame(0, (int) $bismo->worker_count);
+        $this->assertEquals(0.0, (float) $bismo->hours_per_worker);
+        $this->assertEquals(0.0, (float) $bismo->manHour->total_hours);
+
+        $jotre = Workforce::whereDate('record_date', $date)->where('unit', 'JOTRE (Only)')->firstOrFail();
+        $this->assertSame(87, (int) $jotre->worker_count);
+        $this->assertEquals(8.0, (float) $jotre->hours_per_worker);
+        $this->assertEquals(2340.0, (float) $jotre->manHour->total_hours);
+
+        // by-date (dipakai form Edit) konsisten mengembalikan jam kerja 0 untuk ADP & BISMO, dan 8 / 2340 untuk JOTRE
+        $byDate = $this->actingAs($this->admin)->getJson(route('man-hours.by-date', ['record_date' => $date]));
+        $byDate->assertOk();
+        $units = collect($byDate->json('units'));
+        $this->assertEquals(0.0, (float) $units->firstWhere('unit_name', 'ADP')['hours_per_worker']);
+        $this->assertEquals(0.0, (float) $units->firstWhere('unit_name', 'BISMO')['hours_per_worker']);
+        $this->assertEquals(8.0, (float) $units->firstWhere('unit_name', 'JOTRE (Only)')['hours_per_worker']);
+        $this->assertEquals(2340.0, (float) $units->firstWhere('unit_name', 'JOTRE (Only)')['calculated_man_hours']);
+
+        // Edit mode: ubah ADP menjadi 24 pekerja, jam 8, subtotal 0 lagi & JOTRE tetap 87 / 8 / 2340
+        $editRes = $this->actingAs($this->admin)->postJson(route('man-hours.store-batch'), [
+            'record_date' => $date,
+            'is_create_mode' => false,
+            'confirm_overwrite' => true,
+            'units' => [
+                [
+                    'unit' => 'ADP',
+                    'category' => 'ADP',
+                    'worker_count' => 24,
+                    'hours_per_worker' => 8,
+                    'subtotal_man_hours' => 0,
+                ],
+                [
+                    'unit' => 'JOTRE (Only)',
+                    'category' => 'JOTRE (Only)',
+                    'worker_count' => 87,
+                    'hours_per_worker' => 8,
+                    'subtotal_man_hours' => 2340,
+                ],
+            ],
+        ]);
+        $editRes->assertOk();
+        $this->assertEquals(0.0, (float) $adp->fresh()->hours_per_worker);
+        $this->assertEquals(0.0, (float) $adp->fresh()->manHour->total_hours);
+        $this->assertEquals(8.0, (float) $jotre->fresh()->hours_per_worker);
+        $this->assertEquals(2340.0, (float) $jotre->fresh()->manHour->total_hours);
+    }
 }

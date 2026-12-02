@@ -3565,10 +3565,11 @@
                 const hInput = document.getElementById(`inputHours_${fieldKey}`) || document.getElementById(`inputHours_${rawKey}`);
                 const subInput = document.getElementById(`subtotalHours_${fieldKey}`) || document.getElementById(`subtotalHours_${rawKey}`);
                 const wVal = Math.max(0, parseInt(u.worker_count ?? 0, 10) || 0);
-                const hVal = wVal === 0 ? 0 : (parseFloat(u.hours_per_worker ?? 8) || 8);
-                const subVal = wVal === 0
-                    ? 0
-                    : (u.calculated_man_hours !== undefined ? Math.round(Number(u.calculated_man_hours) * 100) / 100 : Math.round(wVal * hVal * 100) / 100);
+                const rawSub = u.calculated_man_hours !== undefined
+                    ? Math.round(Number(u.calculated_man_hours) * 100) / 100
+                    : Math.round(wVal * (parseFloat(u.hours_per_worker ?? 8) || 0) * 100) / 100;
+                const subVal = wVal === 0 ? 0 : Math.max(0, rawSub);
+                const hVal = (wVal === 0 || subVal === 0) ? 0 : (parseFloat(u.hours_per_worker ?? 8) || 0);
                 if (wInput) {
                     wInput.value = wVal;
                     wInput.dataset.prevWorker = String(wVal);
@@ -3600,7 +3601,7 @@
                 hVal = 8;
                 if (hInput) hInput.value = 8;
             }
-            const sub = Math.round(wVal * hVal * 100) / 100;
+            const sub = hVal === 0 ? 0 : Math.round(wVal * hVal * 100) / 100;
             if (subInput) subInput.value = sub;
         }
 
@@ -3612,12 +3613,19 @@
 
     function onModalSubtotalManualInput(fieldKey) {
         const wInput = document.getElementById(`inputWorker_${fieldKey}`);
+        const hInput = document.getElementById(`inputHours_${fieldKey}`);
         const subInput = document.getElementById(`subtotalHours_${fieldKey}`);
+
         const wVal = Math.max(0, parseInt(wInput?.value || '0', 10) || 0);
-        if (wVal === 0 && subInput) {
-            subInput.value = 0;
+        const subVal = Math.max(0, parseFloat(subInput?.value || '0') || 0);
+
+        if (wVal === 0) {
+            if (subInput) subInput.value = 0;
+            if (hInput) hInput.value = 0;
+        } else if (subVal === 0) {
+            if (hInput) hInput.value = 0;
         }
-        // Jika subtotal diubah manual saat pekerja > 0, jam kerja tetap tidak otomatis berubah
+        // Jika subtotal > 0 saat pekerja > 0, pertahankan jam kerja & subtotal manual tanpa perubahan melingkar
         calcModalLiveTotal();
     }
 
@@ -3692,12 +3700,13 @@
             const subInput = document.getElementById(`subtotalHours_${fieldKey}`) || document.getElementById(`subtotalHours_${comp}`);
 
             const wVal = Math.max(0, parseInt(wInput?.value || '0', 10) || 0);
-            const hVal = wVal === 0 ? 0 : (parseFloat(hInput?.value || '0') || 0);
-            const subVal = wVal === 0
-                ? 0
-                : (subInput && subInput.tagName === 'INPUT'
-                    ? (parseFloat(subInput.value || '0') || 0)
-                    : (wVal * hVal));
+            const rawSubVal = subInput && subInput.tagName === 'INPUT'
+                ? Math.max(0, parseFloat(subInput.value || '0') || 0)
+                : (wVal * Math.max(0, parseFloat(hInput?.value || '0') || 0));
+            const rawHVal = Math.max(0, parseFloat(hInput?.value || '0') || 0);
+            const isZero = (wVal === 0 || rawSubVal === 0 || rawHVal === 0);
+            const hVal = isZero ? 0 : rawHVal;
+            const subVal = isZero ? 0 : rawSubVal;
 
             unitsPayload.push({
                 unit: comp,

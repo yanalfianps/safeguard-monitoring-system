@@ -1095,7 +1095,7 @@ class ManHoursController extends Controller
                 'unit_name' => $compName,
                 'category' => $compName,
                 'worker_count' => $workerCount,
-                'hours_per_worker' => $workerCount > 0 ? ($hoursPerWorker > 0 ? $hoursPerWorker : 8.0) : 0.0,
+                'hours_per_worker' => ($workerCount > 0 && $calcMh > 0) ? ($hoursPerWorker > 0 ? $hoursPerWorker : 8.0) : 0.0,
                 'calculated_man_hours' => $workerCount > 0 ? $calcMh : 0.0,
             ];
         }
@@ -1163,18 +1163,22 @@ class ManHoursController extends Controller
                 $unitName = trim($item['unit']);
                 $category = trim($item['category'] ?? $unitName);
                 $workerCount = max(0, (int) $item['worker_count']);
-                if ($workerCount === 0) {
+                $hasCustomSubtotal = isset($item['subtotal_man_hours']) && $item['subtotal_man_hours'] !== '' && $item['subtotal_man_hours'] !== null;
+                $customSubtotal = $hasCustomSubtotal ? max(0, (float) $item['subtotal_man_hours']) : null;
+                $rawHours = isset($item['hours_per_worker']) && $item['hours_per_worker'] !== '' && $item['hours_per_worker'] !== null
+                    ? max(0, (float) $item['hours_per_worker'])
+                    : null;
+
+                if (
+                    $workerCount === 0
+                    || ($customSubtotal !== null && $customSubtotal <= 0.0)
+                    || ($rawHours !== null && $rawHours <= 0.0)
+                ) {
                     $hoursPerWorker = 0.0;
                     $customSubtotal = 0.0;
                     $effectiveSubtotal = 0.0;
                 } else {
-                    $hoursPerWorker = isset($item['hours_per_worker']) && (float) $item['hours_per_worker'] > 0
-                        ? (float) $item['hours_per_worker']
-                        : 8.0;
-                    $customSubtotal = (isset($item['subtotal_man_hours']) && $item['subtotal_man_hours'] !== '' && $item['subtotal_man_hours'] !== null)
-                        ? max(0, (float) $item['subtotal_man_hours'])
-                        : null;
-
+                    $hoursPerWorker = ($rawHours !== null && $rawHours > 0) ? $rawHours : 8.0;
                     $effectiveSubtotal = $customSubtotal !== null
                         ? round($customSubtotal, 2)
                         : round($workerCount * $hoursPerWorker, 2);
