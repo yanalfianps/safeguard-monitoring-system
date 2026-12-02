@@ -1689,7 +1689,9 @@ class ManHoursController extends Controller
                 'total_man_hours' => round($dateTotalManhours, 2),
             ];
 
-            $totalWorkersAll += $dateTotalWorkers;
+            if ($dateTotalWorkers > $totalWorkersAll) {
+                $totalWorkersAll = $dateTotalWorkers;
+            }
             $totalManHoursAll += $dateTotalManhours;
         }
 
