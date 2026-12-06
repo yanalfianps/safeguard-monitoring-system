@@ -3535,7 +3535,10 @@
                 wInput.dataset.prevWorker = '0';
             }
             if (hInput) hInput.value = 0;
-            if (subInput) subInput.value = 0;
+            if (subInput) {
+                subInput.value = 0;
+                subInput.dataset.manualOverride = '0';
+            }
         });
         updateBatchExistingDateAlert(false, chosenDate);
         calcModalLiveTotal();
@@ -3575,7 +3578,11 @@
                     wInput.dataset.prevWorker = String(wVal);
                 }
                 if (hInput) hInput.value = hVal;
-                if (subInput) subInput.value = subVal;
+                if (subInput) {
+                    subInput.value = subVal;
+                    const isManual = wVal > 0 && subVal > 0 && (hVal === 0 || Math.abs(subVal - (wVal * hVal)) >= 0.01);
+                    subInput.dataset.manualOverride = isManual ? '1' : '0';
+                }
             });
 
             calcModalLiveTotal();
@@ -3591,18 +3598,23 @@
         const prevW = parseInt(wInput?.dataset.prevWorker ?? '0', 10) || 0;
         const wVal = Math.max(0, parseInt(wInput?.value || '0', 10) || 0);
         let hVal = Math.max(0, parseFloat(hInput?.value || '0') || 0);
+        const isManualOverride = subInput?.dataset.manualOverride === '1';
 
         if (wVal === 0) {
             hVal = 0;
             if (hInput) hInput.value = 0;
-            if (subInput) subInput.value = 0;
+            if (subInput) {
+                subInput.value = 0;
+                subInput.dataset.manualOverride = '0';
+            }
         } else {
-            if (prevW === 0 && hVal === 0) {
+            if (prevW === 0 && hVal === 0 && !isManualOverride) {
                 hVal = 8;
                 if (hInput) hInput.value = 8;
             }
-            const sub = hVal === 0 ? 0 : Math.round(wVal * hVal * 100) / 100;
-            if (subInput) subInput.value = sub;
+            if (!isManualOverride && subInput) {
+                subInput.value = hVal === 0 ? 0 : Math.round(wVal * hVal * 100) / 100;
+            }
         }
 
         if (wInput) {
@@ -3620,12 +3632,18 @@
         const subVal = Math.max(0, parseFloat(subInput?.value || '0') || 0);
 
         if (wVal === 0) {
-            if (subInput) subInput.value = 0;
+            if (subInput) {
+                subInput.value = 0;
+                subInput.dataset.manualOverride = '0';
+            }
             if (hInput) hInput.value = 0;
         } else if (subVal === 0) {
             if (hInput) hInput.value = 0;
+            if (subInput) subInput.dataset.manualOverride = '0';
+        } else if (subInput) {
+            // Nilai manual > 0 diprioritaskan meskipun jam kerja = 0
+            subInput.dataset.manualOverride = '1';
         }
-        // Jika subtotal > 0 saat pekerja > 0, pertahankan jam kerja & subtotal manual tanpa perubahan melingkar
         calcModalLiveTotal();
     }
 
@@ -3704,9 +3722,8 @@
                 ? Math.max(0, parseFloat(subInput.value || '0') || 0)
                 : (wVal * Math.max(0, parseFloat(hInput?.value || '0') || 0));
             const rawHVal = Math.max(0, parseFloat(hInput?.value || '0') || 0);
-            const isZero = (wVal === 0 || rawSubVal === 0 || rawHVal === 0);
-            const hVal = isZero ? 0 : rawHVal;
-            const subVal = isZero ? 0 : rawSubVal;
+            const hVal = (wVal === 0 || rawSubVal === 0) ? 0 : rawHVal;
+            const subVal = wVal === 0 ? 0 : rawSubVal;
 
             unitsPayload.push({
                 unit: comp,

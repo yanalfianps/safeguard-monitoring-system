@@ -1095,7 +1095,7 @@ class ManHoursController extends Controller
                 'unit_name' => $compName,
                 'category' => $compName,
                 'worker_count' => $workerCount,
-                'hours_per_worker' => ($workerCount > 0 && $calcMh > 0) ? ($hoursPerWorker > 0 ? $hoursPerWorker : 8.0) : 0.0,
+                'hours_per_worker' => ($workerCount > 0 && $calcMh > 0) ? $hoursPerWorker : 0.0,
                 'calculated_man_hours' => $workerCount > 0 ? $calcMh : 0.0,
             ];
         }
@@ -1169,19 +1169,23 @@ class ManHoursController extends Controller
                     ? max(0, (float) $item['hours_per_worker'])
                     : null;
 
-                if (
-                    $workerCount === 0
-                    || ($customSubtotal !== null && $customSubtotal <= 0.0)
-                    || ($rawHours !== null && $rawHours <= 0.0)
-                ) {
+                if ($workerCount === 0) {
+                    $hoursPerWorker = 0.0;
+                    $customSubtotal = 0.0;
+                    $effectiveSubtotal = 0.0;
+                } elseif ($customSubtotal !== null && $customSubtotal > 0.0) {
+                    // Subtotal manual > 0 selalu diprioritaskan meskipun jam kerja = 0
+                    $hoursPerWorker = ($rawHours !== null) ? $rawHours : 8.0;
+                    $effectiveSubtotal = round($customSubtotal, 2);
+                } elseif ($customSubtotal !== null && $customSubtotal <= 0.0) {
                     $hoursPerWorker = 0.0;
                     $customSubtotal = 0.0;
                     $effectiveSubtotal = 0.0;
                 } else {
-                    $hoursPerWorker = ($rawHours !== null && $rawHours > 0) ? $rawHours : 8.0;
-                    $effectiveSubtotal = $customSubtotal !== null
-                        ? round($customSubtotal, 2)
-                        : round($workerCount * $hoursPerWorker, 2);
+                    $hoursPerWorker = ($rawHours !== null) ? $rawHours : 8.0;
+                    $effectiveSubtotal = $hoursPerWorker > 0.0
+                        ? round($workerCount * $hoursPerWorker, 2)
+                        : 0.0;
                 }
 
                 $notes = $item['notes'] ?? null;
