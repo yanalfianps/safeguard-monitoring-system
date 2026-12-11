@@ -451,11 +451,59 @@
     /* Pie Chart & Legend Grid */
     .pie-panel-content {
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         justify-content: space-between;
         gap: 18px;
         padding-top: 2px;
         flex: 1;
+    }
+
+    .pie-left-column {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        width: 195px;
+        flex-shrink: 0;
+    }
+
+    .pie-manhours-summary-box {
+        width: 100%;
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+        border-left: 4px solid #059669;
+        border-radius: 10px;
+        padding: 10px 12px;
+        text-align: center;
+    }
+
+    .pie-manhours-summary-label {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+        color: #065f46;
+        text-transform: uppercase;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        margin-bottom: 4px;
+    }
+
+    .pie-manhours-summary-val {
+        font-size: 18px;
+        font-weight: 800;
+        color: #047857;
+        line-height: 1.2;
+        word-break: break-word;
+    }
+
+    .pie-manhours-summary-sub {
+        font-size: 10px;
+        color: #047857;
+        opacity: 0.85;
+        margin-top: 3px;
+        line-height: 1.25;
     }
 
     .pie-chart-wrap {
@@ -1307,6 +1355,9 @@
             flex-direction: column;
             align-items: stretch;
         }
+        .pie-left-column {
+            width: 100%;
+        }
         .pie-chart-wrap {
             margin: 0 auto;
         }
@@ -1575,12 +1626,27 @@
             <span class="mh-period-badge" id="recapPeriodBadge">{{ $stats['chart_period_badge'] ?? '01 Okt – 31 Okt (31 Hari)' }}</span>
         </div>
         <div class="pie-panel-content">
-            <!-- Donut / Pie Chart with Center Text -->
-            <div class="pie-chart-wrap">
-                <canvas id="todayRecapPieCanvas"></canvas>
-                <div class="pie-center-label">
-                    <div class="pie-center-val" id="pieCenterTotal">{{ number_format($todayTotalWorkers, 0, ',', '.') }}</div>
-                    <div class="pie-center-sub">Orang</div>
+            <!-- Left: Donut / Pie Chart + Total Kumulatif Man Hours -->
+            <div class="pie-left-column">
+                <div class="pie-chart-wrap">
+                    <canvas id="todayRecapPieCanvas"></canvas>
+                    <div class="pie-center-label">
+                        <div class="pie-center-val" id="pieCenterTotal">{{ number_format($todayTotalWorkers, 0, ',', '.') }}</div>
+                        <div class="pie-center-sub">Orang</div>
+                    </div>
+                </div>
+
+                <div class="pie-manhours-summary-box" id="recapManhoursSummaryBox">
+                    <div class="pie-manhours-summary-label">
+                        <i class="bi bi-clock-history"></i>
+                        <span>Total Kumulatif Man Hours</span>
+                    </div>
+                    <div class="pie-manhours-summary-val">
+                        <span id="recapTotalManhours">{{ number_format($todayTotalManhours ?? 0, 0, ',', '.') }}</span> Jam
+                    </div>
+                    <div class="pie-manhours-summary-sub">
+                        Akumulasi seluruh perusahaan berdasarkan periode filter.
+                    </div>
                 </div>
             </div>
 
@@ -3177,11 +3243,15 @@
                 initTrendStockChart(fullChartData);
             }
 
-            // 4. Update Pie Chart & Legend
+            // 4. Update Pie Chart & Legend & Total Kumulatif Man Hours
             currentTodayBreakdown = data.todayBreakdown || [];
             currentTodayTotal = Number(data.todayTotalWorkers || 0);
             initPieChart(currentTodayBreakdown);
             renderPieLegend(currentTodayBreakdown, currentTodayTotal);
+            const recapMhEl = document.getElementById('recapTotalManhours');
+            if (recapMhEl) {
+                recapMhEl.textContent = Math.round(Number(data.todayTotalManhours || 0)).toLocaleString('id-ID');
+            }
 
             // 5. Update Table & Pagination
             renderMainTable(data.historyTableRows || [], Number(data.historyFirstItem || 1));
