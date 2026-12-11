@@ -214,4 +214,101 @@ class ManHoursPdfExportTest extends TestCase
         $this->assertSame(20, $rowNov02['total_workers']);
         $this->assertSame(50, $rowNov15['total_workers']);
     }
+
+    public function test_export_pdf_computes_gde_and_non_gde_summary_boxes_consistently(): void
+    {
+        ManHour::query()->delete();
+        Workforce::query()->delete();
+
+        // Data di periode Desember 2026:
+        // 2026-12-01: GDE (Only) = 30 pekerja, 8 jam -> 240 jam; BISMO = 20 pekerja, 8 jam -> 160 jam (Total hari = 50 pekerja, 400 jam)
+        // 2026-12-05: GDE (Only) = 50 pekerja, 0 jam, subtotal manual 600 jam; ADP = 40 pekerja, 8 jam -> 320 jam (Total hari = 90 pekerja, 920 jam)
+        // Data di luar periode (2026-11-25): GDE (Only) = 200 pekerja -> tidak boleh ikut terhitung
+        $gde1 = Workforce::create([
+            'record_date' => '2026-12-01',
+            'unit' => 'GDE (Only)',
+            'category' => 'GDE (Only)',
+            'worker_count' => 30,
+            'hours_per_worker' => 8,
+        ]);
+        $gde1->syncManHourRecord();
+
+        $bismo1 = Workforce::create([
+            'record_date' => '2026-12-01',
+            'unit' => 'BISMO',
+            'category' => 'BISMO',
+            'worker_count' => 20,
+            'hours_per_worker' => 8,
+        ]);
+        $bismo1->syncManHourRecord();
+
+        $gde2 = Workforce::create([
+            'record_date' => '2026-12-05',
+            'unit' => 'GDE (Only)',
+            'category' => 'GDE (Only)',
+            'worker_count' => 50,
+            'hours_per_worker' => 0,
+        ]);
+        $mhGde2 = $gde2->syncManHourRecord();
+        $mhGde2->total_hours = 600; // subtotal manual
+        $mhGde2->save();
+
+        $adp2 = Workforce::create([
+            'record_date' => '2026-12-05',
+            'unit' => 'ADP',
+            'category' => 'ADP',
+            'worker_count' => 40,
+            'hours_per_worker' => 8,
+        ]);
+        $adp2->syncManHourRecord();
+
+        // Data di luar periode filter Desember 2026
+        Workforce::create([
+            'record_date' => '2026-11-25',
+            'unit' => 'GDE (Only)',
+            'category' => 'GDE (Only)',
+            'worker_count' => 200,
+            'hours_per_worker' => 8,
+        ])->syncManHourRecord();
+
+        $captured = null;
+        View::composer('exports.man-hours-pdf', function ($view) use (&$captured) {
+            $captured = $view->getData();
+        });
+
+        $res = $this->actingAs($this->admin)->get(route('man-hours.export', [
+            'period_type' => 'monthly',
+            'filter_month' => '2026-12',
+        ]));
+        $res->assertOk();
+        $this->assertStringStartsWith('%PDF-', $res->getContent());
+
+        // 4 ringkasan lama tetap konsisten
+        $this->assertSame(90, $captured['totalWorkers']);
+        $this->assertEquals(1320.0, $captured['totalManHours']);
+
+        // 4 ringkasan baru GDE & Non-GDE
+        $this->assertEquals(840.0, $captured['totalManHoursGde']);      // 240 + 600 (manual)
+        $this->assertEquals(480.0, $captured['totalManHoursNonGde']);   // 1320 - 840 = 480 (160 + 320)
+        $this->assertSame(50, $captured['totalWorkersGde']);            // MAX(30, 50) = 50
+        $this->assertSame(40, $captured['totalWorkersNonGde']);         // 90 - 50 = 40
+
+        // Persamaan konsistensi
+        $this->assertEquals($captured['totalManHours'], $captured['totalManHoursGde'] + $captured['totalManHoursNonGde']);
+        $this->assertSame($captured['totalWorkers'], $captured['totalWorkersGde'] + $captured['totalWorkersNonGde']);
+
+        // Kondisi tidak ada data GDE (filter perusahaan BISMO saja pada Desember 2026)
+        $this->actingAs($this->admin)->get(route('man-hours.export', [
+            'period_type' => 'monthly',
+            'filter_month' => '2026-12',
+            'unit' => ['BISMO'],
+        ]))->assertOk();
+
+        $this->assertEquals(0.0, $captured['totalManHoursGde']);
+        $this->assertEquals(160.0, $captured['totalManHoursNonGde']);
+        $this->assertSame(0, $captured['totalWorkersGde']);
+        $this->assertSame(20, $captured['totalWorkersNonGde']);
+        $this->assertEquals($captured['totalManHours'], $captured['totalManHoursNonGde']);
+        $this->assertSame($captured['totalWorkers'], $captured['totalWorkersNonGde']);
+    }
 }

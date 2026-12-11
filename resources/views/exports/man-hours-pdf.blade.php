@@ -202,6 +202,28 @@
         </tr>
     </table>
 
+    <!-- Ringkasan GDE & Non-GDE -->
+    <table class="summary-grid" style="margin-top: -4px;">
+        <tr>
+            <td style="width: 25%;">
+                <span class="sum-label">Total Man Hours (GDE)</span>
+                <span class="sum-val-accent">{{ number_format($totalManHoursGde ?? 0, 0, ',', '.') }} Jam</span>
+            </td>
+            <td style="width: 25%;">
+                <span class="sum-label">Total Man Hours (Non-GDE)</span>
+                <span class="sum-val-accent">{{ number_format($totalManHoursNonGde ?? 0, 0, ',', '.') }} Jam</span>
+            </td>
+            <td style="width: 25%;">
+                <span class="sum-label">Total Pekerja (GDE)</span>
+                <span class="sum-val">{{ number_format($totalWorkersGde ?? 0, 0, ',', '.') }} Orang</span>
+            </td>
+            <td style="width: 25%;">
+                <span class="sum-label">Total Pekerja (Non-GDE)</span>
+                <span class="sum-val">{{ number_format($totalWorkersNonGde ?? 0, 0, ',', '.') }} Orang</span>
+            </td>
+        </tr>
+    </table>
+
     <!-- Tabel Data Riwayat Man Hours & Manpower -->
     <table class="data-table">
         <thead>

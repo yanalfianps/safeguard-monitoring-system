@@ -1665,12 +1665,16 @@ class ManHoursController extends Controller
         $pdfRows = [];
         $totalWorkersAll = 0;
         $totalManHoursAll = 0.0;
+        $totalWorkersGde = 0;
+        $totalManHoursGde = 0.0;
 
         foreach ($allDateKeys as $dateKey) {
             $hasDb = $groupedByDate->has($dateKey) && $groupedByDate->get($dateKey)->isNotEmpty();
             $unitsSimple = [];
             $dateTotalWorkers = 0;
             $dateTotalManhours = 0.0;
+            $dateGdeWorkers = 0;
+            $dateGdeManhours = 0.0;
 
             if ($hasDb) {
                 $wList = $groupedByDate->get($dateKey);
@@ -1690,6 +1694,11 @@ class ManHoursController extends Controller
                     $unitsSimple[$cName] = $wSum;
                     $dateTotalWorkers += $wSum;
                     $dateTotalManhours += $mhSum;
+
+                    if (strtoupper(trim($cName)) === 'GDE (ONLY)') {
+                        $dateGdeWorkers += $wSum;
+                        $dateGdeManhours += $mhSum;
+                    }
                 }
             } elseif (isset(self::DEFAULT_OCTOBER_DAYS[$dateKey])) {
                 $defDay = self::DEFAULT_OCTOBER_DAYS[$dateKey];
@@ -1698,6 +1707,8 @@ class ManHoursController extends Controller
                 }
                 $dateTotalWorkers = (int) $defDay['workers'];
                 $dateTotalManhours = (float) $defDay['hours'];
+                $dateGdeWorkers = (int) ($defDay['units']['GDE (Only)'] ?? 0);
+                $dateGdeManhours = (float) ($defDay['manhours']['GDE (Only)'] ?? ($dateGdeWorkers * 8));
             }
 
             $avgH = $dateTotalWorkers > 0 ? round($dateTotalManhours / $dateTotalWorkers, 1) : 8.0;
@@ -1715,7 +1726,16 @@ class ManHoursController extends Controller
                 $totalWorkersAll = $dateTotalWorkers;
             }
             $totalManHoursAll += $dateTotalManhours;
+
+            if ($dateGdeWorkers > $totalWorkersGde) {
+                $totalWorkersGde = $dateGdeWorkers;
+            }
+            $totalManHoursGde += $dateGdeManhours;
         }
+
+        $totalManHoursGde = round($totalManHoursGde, 2);
+        $totalManHoursNonGde = max(0.0, round($totalManHoursAll - $totalManHoursGde, 2));
+        $totalWorkersNonGde = max(0, $totalWorkersAll - $totalWorkersGde);
 
         $pdf = Pdf::loadView('exports.man-hours-pdf', [
             'reportTitle' => 'LAPORAN RIWAYAT MAN HOURS & MANPOWER',
@@ -1725,6 +1745,10 @@ class ManHoursController extends Controller
             'records' => $workforces,
             'totalWorkers' => $totalWorkersAll,
             'totalManHours' => $totalManHoursAll,
+            'totalManHoursGde' => $totalManHoursGde,
+            'totalManHoursNonGde' => $totalManHoursNonGde,
+            'totalWorkersGde' => $totalWorkersGde,
+            'totalWorkersNonGde' => $totalWorkersNonGde,
             'periodLabel' => $periodInfo['label'],
             'unitFilter' => !empty($selectedUnits) ? implode(', ', $selectedUnits) : ($unitFilter === 'all' ? 'Semua Perusahaan' : $unitFilter),
             'userName' => auth()->check() ? auth()->user()->name : 'Administrator',
